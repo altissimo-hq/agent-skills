@@ -7,7 +7,7 @@ the way to report a bug, ask for a feature or ask a question.
 | ------------------- | ---------- |
 | `altissimo-hq/<name>/google` | `altissimo-hq/terraform-google-<name>` |
 | `altissimo-hq/organization/github` | `altissimo-hq/terraform-github-organization` |
-| `altissimo-hq/group/google` | Issues are off on the fork. Report it to Google's upstream module, [terraform-google-modules/terraform-google-group](https://github.com/terraform-google-modules/terraform-google-group/issues), unless it's about the fork's `initial_group_config` change |
+| `altissimo-hq/group/google` | `altissimo-hq/terraform-google-group`. A bug that also happens with Google's upstream module belongs upstream too, in [terraform-google-modules/terraform-google-group](https://github.com/terraform-google-modules/terraform-google-group/issues) |
 
 Problems with this skill itself go to
 [altissimo-hq/agent-skills](https://github.com/altissimo-hq/agent-skills/issues).
