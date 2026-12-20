@@ -1,0 +1,20 @@
+{
+  "$schema": "https://anthropic.com/claude-code/marketplace.schema.json",
+  "name": "altissimo-skills",
+  "owner": {
+    "name": "Altissimo LLC",
+    "email": "github@altissimo.io"
+  },
+  "metadata": {
+    "description": "Public agent skills for Altissimo's open-source Terraform modules and packages",
+    "version": "0.1.0",
+    "pluginRoot": "./plugins"
+  },
+  "plugins": [
+    {
+      "name": "terraform-modules",
+      "source": "./plugins/terraform-modules",
+      "description": "Use Altissimo's open-source Terraform modules for Google Cloud and GitHub: which module fits a job, how they work together, the behaviors that can surprise you, and how to report issues."
+    }
+  ]
+}

@@ -1,0 +1,22 @@
+{
+  "name": "terraform-modules",
+  "version": "0.1.0",
+  "description": "Use Altissimo's open-source Terraform modules for Google Cloud and GitHub: which module fits a job, how they work together, the behaviors that can surprise you, and how to report issues.",
+  "author": {
+    "name": "Altissimo LLC",
+    "email": "github@altissimo.io"
+  },
+  "repository": "https://github.com/altissimo-hq/agent-skills",
+  "license": "Apache-2.0",
+  "skills": "./skills/",
+  "interface": {
+    "displayName": "Altissimo Terraform modules",
+    "shortDescription": "Catalog, usage and issue reporting for Altissimo's Terraform modules",
+    "longDescription": "Use Altissimo's open-source Terraform modules for Google Cloud and GitHub: which module fits a job, how they work together, the behaviors that can surprise you, and how to report issues.",
+    "developerName": "Altissimo LLC",
+    "category": "Developer Tools",
+    "capabilities": [
+      "Read"
+    ]
+  }
+}

@@ -1,0 +1,20 @@
+{
+  "name": "altissimo-skills",
+  "interface": {
+    "displayName": "Altissimo skills"
+  },
+  "plugins": [
+    {
+      "name": "terraform-modules",
+      "source": {
+        "source": "local",
+        "path": "./plugins/terraform-modules"
+      },
+      "policy": {
+        "installation": "AVAILABLE",
+        "authentication": "ON_USE"
+      },
+      "category": "Developer Tools"
+    }
+  ]
+}
