@@ -1,0 +1,252 @@
+# Module details
+
+What each module is for, what it needs and what can surprise you. Inputs and versions are
+on the registry (see SKILL.md); this file covers behavior.
+
+## project
+
+`altissimo-hq/project/google`: creates one GCP project, enables its APIs, creates its
+service accounts and sets its IAM policy.
+
+```hcl
+module "project" {
+  source          = "altissimo-hq/project/google"
+  version         = "<latest>"
+  project_id      = "example-prod"
+  billing_account = "000000-000000-000000"
+  folder_id       = "123456789012"   # or org_id, exactly one of the two
+  deletion_policy = "PREVENT"
+  gcloud_command  = "gcloud"         # optional: reports drift, see below
+
+  services = ["run.googleapis.com", "secretmanager.googleapis.com"]
+
+  service_accounts = {
+    app = { display_name = "App runtime", roles = ["roles/secretmanager.secretAccessor"] }
+  }
+
+  iam_policy = {
+    "roles/owner" = ["group:admins@example.com"]
+    "roles/run.serviceAgent" = [
+      "serviceAccount:service-PROJECT_NUMBER@serverless-robot-prod.iam.gserviceaccount.com",
+    ]
+  }
+}
+```
+
+- **The IAM policy is authoritative.** The module sets the project's whole IAM policy
+  from `iam_policy` plus each service account's `roles`. Any binding not in your config,
+  including ones Google adds for service agents when you enable an API, is removed on the
+  next apply. The default is `{}`, which still sets a policy (an empty one, plus service
+  account roles). Pass `iam_policy = null` to leave the project's IAM alone.
+- `PROJECT_NUMBER` and `PROJECT_ID` in member strings are replaced with the project's
+  values, so service agent bindings can be written before the project exists.
+- When a plan wants to remove a service agent binding, the usual fix is to add that
+  binding to `iam_policy`, not to drop the module's management of IAM.
+- **Removing an API from `services` disables it**, along with the APIs that depend on it
+  (`disable_on_destroy` and `disable_dependent_services` are on). Check what depends on an
+  API before taking it out.
+- `gcloud_command` (a path to `gcloud`) turns on the `unmanaged_project_services` and
+  `unmanaged_service_accounts` outputs: what exists in the project but isn't in your
+  config. It runs `gcloud` through `bash` at plan time, so the machine running Terraform
+  needs both. Google enables some APIs on its own (for example
+  `containeranalysis.googleapis.com` and `oslogin.googleapis.com` with Compute); add them
+  to `services` to keep these outputs empty.
+- `deletion_policy`: `PREVENT`, `ABANDON` or `DELETE`. If unset, the deprecated
+  `skip_delete` decides, and it defaults to `ABANDON` (Terraform forgets the project but
+  doesn't delete it).
+- `auto_create_network` defaults to `false`, which makes the provider delete the default
+  network right after creating the project (enabling the Compute API to do it). In orgs
+  that enforce `constraints/compute.skipDefaultNetworkCreation` there is no default
+  network, so set `auto_create_network = true` to skip that work.
+- The module adds a `billing` label set to the billing account ID, merged with your
+  `labels`.
+- Use the `iam_policy_etag` output, not `project_iam_policy`, to make another resource
+  wait until the policy has been applied.
+
+## folders
+
+`altissimo-hq/folders/google`: creates folders under one parent and sets each folder's
+IAM policy.
+
+```hcl
+module "folders" {
+  source  = "altissimo-hq/folders/google"
+  version = "<latest>"
+  parent  = "organizations/123456789012"   # or folders/<id>
+
+  folders = {
+    "Production" = { "group:prod-admins@example.com" = ["roles/resourcemanager.folderAdmin"] }
+    "Sandbox"    = {}                                  # no bindings: IAM left alone
+  }
+}
+```
+
+- The map key is the folder's **display name**. Renaming a key replaces the folder, and
+  `deletion_protection` (on by default) blocks that. Rename with a `moved` block and an
+  updated display name, or move the projects out first.
+- A folder with bindings gets an **authoritative** IAM policy: bindings not listed are
+  removed. A folder with an empty map gets no policy resource, so its IAM is untouched.
+- Folders are created under a single `parent`. Use one module call per parent for nested
+  folders, passing the parent folder's ID from the first call's `folders` output.
+
+## billing-account
+
+`altissimo-hq/billing-account/google`: manages an **existing** billing account (it
+doesn't create one): its IAM policy and budgets.
+
+- Find the account by `billing_account_id` or by `billing_account_name` (display name);
+  give exactly one.
+- **The IAM policy is always authoritative**, and there's no `null` escape: the default
+  `{}` would remove every role on the account. Always list every billing admin and user
+  you want to keep, and read the plan carefully.
+- `billing_project_id` is required: a project with the Cloud Billing API enabled, used
+  as the quota project for billing API calls.
+- The module declares its own `google` provider block, so it **can't be used with
+  `count`, `for_each` or `depends_on`**. Use one module block per billing account.
+- `budgets` is a map of budget name to settings; each is built with the
+  `terraform-google-modules/project-factory` budget submodule. Alerts default to 50%, 70%
+  and 100% of current spend.
+- `gcloud_command` (optional) lists the budgets that exist on the account (the
+  `budget_names` output), so you can spot ones that aren't in your config.
+
+## organization
+
+`altissimo-hq/organization/google`: bootstraps a **new** Google Cloud organization in one
+config: org-level IAM, Cloud Identity groups, top-level folders, projects, and optionally
+a Terraform admin project with a service account and state bucket.
+
+- **Use it for a new, empty org only.** It sets an **authoritative org IAM policy**. Applied
+  to an org that already exists, it removes every org-level binding it doesn't list.
+- The org policy turns on Data Access audit logs (`ADMIN_READ`, `DATA_READ`,
+  `DATA_WRITE`) for all services. That's good for security, but it can add noticeable
+  Cloud Logging cost on busy projects.
+- With `create_terraform_project = true` it creates a service account key and stores it
+  in Secret Manager. The key's private material is also in Terraform state, so protect
+  the state bucket. Prefer service account impersonation over keys where you can.
+- It calls `project` and `folders` internally (see those sections for their behavior).
+  `DOMAIN` in folder principals is replaced with `domain`.
+- Once an org is past bootstrap, managing IAM, folders and projects with `folders` and
+  `project` directly (one config each) is usually easier to change safely.
+
+## dns-zone
+
+`altissimo-hq/dns-zone/google`: one Cloud DNS managed zone and its records.
+
+```hcl
+module "example_com" {
+  source       = "altissimo-hq/dns-zone/google"
+  version      = "<latest>"
+  project_id   = "example-dns"
+  dns_name     = "example.com."        # trailing dot
+  dnssec_state = "on"
+
+  mx_records    = { "@" = { rrdatas = ["1 smtp.google.com."] } }
+  cname_records = { "www" = { rrdatas = ["example.web.app."] } }
+  txt_records = {
+    "@" = { rrdatas = ["\"v=spf1 include:_spf.google.com ~all\""] }
+  }
+}
+```
+
+- Record keys are relative names; `"@"` is the zone apex. Each value takes `rrdatas`
+  and an optional `ttl` (default `default_ttl`, 300).
+- **TXT values need their own quotes** inside the string (`"\"v=spf1 ...\""`), and a
+  value longer than 255 characters must be split into several quoted strings.
+- Targets of CNAME, MX and NS records need the trailing dot.
+- The zone's name defaults to `dns_name` with dots replaced by dashes
+  (`example-com`). Set `zone_name` when importing a zone that was named differently, or
+  the plan will replace the zone.
+- Outputs: `name_servers` (to set at your registrar) and, with DNSSEC on, `ds_records`
+  (the DS record to give your registrar). Turn DNSSEC on at the registrar only after the
+  zone is serving.
+- Records the module doesn't manage are left alone; `force_destroy = true` deletes them
+  when the zone is destroyed.
+
+## group
+
+`altissimo-hq/group/google`: Cloud Identity groups and their owners, managers and members.
+It's a fork of Google's
+[terraform-google-modules/group/google](https://registry.terraform.io/modules/terraform-google-modules/group/google),
+kept in sync with it, with one change: it ignores changes to `initial_group_config`, so
+groups that were imported or created another way aren't replaced.
+
+- **Prefer Google's upstream module** unless you hit that replacement. The inputs are the
+  same, so switching is a `source` and `version` change.
+- With user credentials (ADC), the Cloud Identity API needs a quota project:
+  set `user_project_override = true` and `billing_project` on the provider.
+- The module manages **groups and membership only, not group settings** (who can post,
+  who can join, moderation). Groups created through the Cloud Identity API get
+  "only people in the domain can post", so a group that should receive mail from outside
+  the domain needs its posting setting changed in the Admin console, Google Groups or with
+  the Groups Settings API. Terraform won't change it back.
+- Each membership is its own resource: removing someone from `owners`, `managers` or
+  `members` removes them from the group, while members added outside Terraform are left
+  alone (and not reported).
+
+## cloudbuildv2-connection
+
+`altissimo-hq/cloudbuildv2-connection/google`: a Cloud Build (2nd gen) connection to
+GitHub, plus a linked repository resource for each repository you list. Use it when Cloud
+Build triggers build from GitHub.
+
+- Needs the Cloud Build GitHub App installed on the GitHub account or org
+  (`github_app_installation_id`) and a GitHub OAuth token in Secret Manager.
+- `create_secret = true` creates the secret and grants the Cloud Build service agent
+  access to it, but **you add the token as a secret version yourself**. The connection
+  points at that version (`latest` by default), so the first apply fails until it exists.
+- `region` defaults to the provider's region; set it if the provider has none.
+- `repositories` are repository names under `github_login`.
+- Uses the `google-beta` provider for the connection resources.
+
+## developer-connect
+
+`altissimo-hq/developer-connect/google`: the same idea through Developer Connect, which
+Firebase App Hosting and other newer Google products use to reach GitHub.
+
+- `github_app` is `FIREBASE` by default (the Firebase App Hosting GitHub App). Use
+  `DEVELOPER_CONNECT` with `github_app_installation_id` for the Developer Connect app.
+- The secret and token work the same way as in `cloudbuildv2-connection`: the module can
+  create the secret and grant the Developer Connect service agent access, but the token
+  version is yours to add.
+- Creates the Developer Connect service identity in the project.
+- Uses `google-beta`.
+
+## cloudbuild-notifier
+
+`altissimo-hq/cloudbuild-notifier/google`: deploys Google's Cloud Build Slack notifier to
+Cloud Run, fed by the `cloud-builds` Pub/Sub topic.
+
+Prerequisites (see the repo README for exact roles):
+
+- a service account that Pub/Sub uses to invoke the Cloud Run service (`service_account`);
+- the Slack webhook URL in a Secret Manager secret, readable by the Compute Engine default
+  service account;
+- a bucket for the notifier's config and template (the module can create it and upload
+  `slack_config_yaml` and `slack_template_json`).
+
+`filter` is a CEL expression choosing which builds notify (by default success, failure
+and timeout). The image defaults to Google's `slack:latest`; pin a digest if you need
+repeatable deploys.
+
+## github-organization
+
+`altissimo-hq/organization/github`: manages one GitHub organization: settings, admins and
+members, teams, repositories (with default branches, Pages, collaborators and
+vulnerability alerts).
+
+- The module declares its own `github` provider block from `organization` and `token`,
+  so it **can't be used with `count`, `for_each` or `depends_on`**. One module block per
+  org.
+- Repositories default to **private** with issues on; set `visibility = "public"`
+  explicitly.
+- `admins` and `members` are authoritative for the people listed: removing someone from
+  the list removes them from the org. People in the org but not in the lists aren't
+  removed; they show up in the `unmanaged_members` output. `unmanaged_repositories`,
+  `unmanaged_teams` and `unmanaged_outside_collaborators` work the same way, which makes
+  them a good drift report.
+- The repository key is the repository's name. Changing a key on its own plans a new
+  repository plus the removal of the old one. To rename, add a `moved` block from the old
+  key to the new one, so the plan shows an in-place rename.
+- Removing a repository from the map **archives** it rather than deleting it
+  (`archive_on_destroy` defaults to `true`). `archived = true` archives a repository that
+  stays in the map.
