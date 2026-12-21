@@ -54,6 +54,7 @@ plugins/<name>/
   .codex-plugin/plugin.json              # OpenAI Codex plugin manifest
   .antigravity-plugin/plugin.json        # Antigravity plugin manifest
   skills/<skill>/SKILL.md                # the skill, plus any files it links to
+scripts/check_plugins.py                 # checks the three manifests and catalogs agree
 ```
 
 ## Issues and contributions
@@ -63,7 +64,8 @@ Found a mistake in a skill, or want one for another Altissimo project? Open an i
 module itself go to that module's repository; the `terraform-modules` skill explains where.
 
 Pull requests are welcome. Bump the plugin's `version` in all three `plugin.json` files
-with each change, and run `claude plugin validate .` before opening the PR.
+with each change. Before opening the PR, run `claude plugin validate .` and
+`python3 scripts/check_plugins.py`; CI runs both on every pull request.
 
 ## License
 

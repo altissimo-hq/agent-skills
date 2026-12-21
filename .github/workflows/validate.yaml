@@ -1,0 +1,38 @@
+name: validate
+
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - main
+  pull_request:
+    branches:
+      - main
+
+concurrency:
+  group: '${{ github.workflow }}-${{ github.head_ref || github.ref }}'
+  cancel-in-progress: true
+
+jobs:
+  validate:
+    name: validate plugins
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v6
+        with:
+          node-version: lts/*
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.x'
+      - name: Install Claude Code
+        run: npm install -g @anthropic-ai/claude-code
+      - name: Validate the Claude marketplace
+        run: claude plugin validate .
+      - name: Validate each Claude plugin
+        run: |
+          for plugin in plugins/*/; do
+            claude plugin validate "$plugin"
+          done
+      - name: Check manifests agree across Claude, Codex and Antigravity
+        run: python3 scripts/check_plugins.py
