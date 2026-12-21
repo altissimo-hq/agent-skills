@@ -86,6 +86,11 @@ module "folders" {
   updated display name, or move the projects out first.
 - A folder with bindings gets an **authoritative** IAM policy: bindings not listed are
   removed. A folder with an empty map gets no policy resource, so its IAM is untouched.
+- **But a principal with an empty role list wipes the folder's IAM:**
+  `{ "group:x@example.com" = [] }` passes the "has bindings" check, then ends up with no
+  bindings, so the folder gets an empty authoritative policy. Use `{}` for "leave IAM
+  alone", never a principal with `[]`
+  ([folders#10](https://github.com/altissimo-hq/terraform-google-folders/issues/10)).
 - Folders are created under a single `parent`. Use one module call per parent for nested
   folders, passing the parent folder's ID from the first call's `folders` output.
 
@@ -124,7 +129,18 @@ a Terraform admin project with a service account and state bucket.
   in Secret Manager. The key's private material is also in Terraform state, so protect
   the state bucket. Prefer service account impersonation over keys where you can.
 - It calls `project` and `folders` internally (see those sections for their behavior).
-  `DOMAIN` in folder principals is replaced with `domain`.
+  `DOMAIN` in folder principals is replaced with `domain`. It doesn't pass `iam_policy`
+  to `project`, so each project it creates gets the project module's default: an empty
+  authoritative policy plus its service accounts' roles.
+- The module declares its own `google` provider block (alias `sa`, which impersonates the
+  Terraform service account), so it **can't be used with `count`, `for_each` or
+  `depends_on`**.
+- Leave `create_terraform_project` on: with `false`, the group memberships for the
+  Terraform service account still reference `module.terraform.0`, which should fail at
+  plan time
+  ([organization#10](https://github.com/altissimo-hq/terraform-google-organization/issues/10)).
+- The default `projects` are placed in a folder named `Common`, so keep a `Common` entry in
+  `folders` or override `projects`.
 - Once an org is past bootstrap, managing IAM, folders and projects with `folders` and
   `project` directly (one config each) is usually easier to change safely.
 
@@ -161,6 +177,10 @@ module "example_com" {
   zone is serving.
 - Records the module doesn't manage are left alone; `force_destroy = true` deletes them
   when the zone is destroyed.
+- **Public zones only.** The `zone_visibility` input exists but isn't passed to the zone,
+  so every zone is public whatever it says
+  ([dns-zone#10](https://github.com/altissimo-hq/terraform-google-dns-zone/issues/10)).
+  Use `google_dns_managed_zone` directly for a private zone.
 
 ## group
 
@@ -168,7 +188,8 @@ module "example_com" {
 It's a fork of Google's
 [terraform-google-modules/group/google](https://registry.terraform.io/modules/terraform-google-modules/group/google),
 kept in sync with it, with one change: it ignores changes to `initial_group_config`, so
-groups that were imported or created another way aren't replaced.
+groups that were imported or created another way aren't replaced. Its version line is its
+own (1.x here, 0.x upstream), and it requires the Google provider `>= 6.0, < 9`.
 
 - **Prefer Google's upstream module** unless you hit that replacement. The inputs are the
   same, so switching is a `source` and `version` change.
@@ -186,8 +207,12 @@ groups that were imported or created another way aren't replaced.
 ## cloudbuildv2-connection
 
 `altissimo-hq/cloudbuildv2-connection/google`: a Cloud Build (2nd gen) connection to
-GitHub, plus a linked repository resource for each repository you list. Use it when Cloud
-Build triggers build from GitHub.
+GitHub, plus a linked repository resource for each repository you list.
+
+- **Deprecated in favor of `developer-connect`.** 2nd-gen connections don't reliably post
+  build statuses back to GitHub pull requests. The module stays for existing users and
+  gets no new features; use `developer-connect` for new work. The inputs are nearly the
+  same (`connection_id` replaces `github_connection_name`).
 
 - Needs the Cloud Build GitHub App installed on the GitHub account or org
   (`github_app_installation_id`) and a GitHub OAuth token in Secret Manager.
@@ -210,6 +235,11 @@ Firebase App Hosting and other newer Google products use to reach GitHub.
   version is yours to add.
 - Creates the Developer Connect service identity in the project.
 - Uses `google-beta`.
+- With an existing secret (`create_secret = false`), grant the Developer Connect service
+  agent access to it yourself.
+- The repository links don't set `project`, so they use the `google-beta` provider's
+  default project. Set the provider's project to the module's `project`
+  ([developer-connect#8](https://github.com/altissimo-hq/terraform-google-developer-connect/issues/8)).
 
 ## cloudbuild-notifier
 
@@ -227,6 +257,12 @@ Prerequisites (see the repo README for exact roles):
 `filter` is a CEL expression choosing which builds notify (by default success, failure
 and timeout). The image defaults to Google's `slack:latest`; pin a digest if you need
 repeatable deploys.
+
+- The module declares its own `google` provider block (from `project_id` and `region`), so
+  it **can't be used with `count`, `for_each` or `depends_on`**.
+- The Pub/Sub subscription is always named `cloud-builds-notifier`, so use one notifier
+  per project.
+- Changing the config or template replaces the Cloud Run service.
 
 ## github-organization
 
