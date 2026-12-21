@@ -40,7 +40,7 @@ API after a release; trust the API.
 | `altissimo-hq/dns-zone/google` | Create a Cloud DNS zone and its A, AAAA, CNAME, MX, NS and TXT records | [modules.md#dns-zone](modules.md#dns-zone) |
 | `altissimo-hq/group/google` | Manage Cloud Identity groups and memberships (a fork of Google's group module) | [modules.md#group](modules.md#group) |
 | `altissimo-hq/cloudbuildv2-connection/google` | Deprecated: connect GitHub repositories to Cloud Build (2nd gen); use `developer-connect` for new work | [modules.md#cloudbuildv2-connection](modules.md#cloudbuildv2-connection) |
-| `altissimo-hq/developer-connect/google` | Connect GitHub repositories through Developer Connect (Firebase App Hosting and others) | [modules.md#developer-connect](modules.md#developer-connect) |
+| `altissimo-hq/developer-connect/google` | Connect GitHub repositories to Cloud Build or Firebase App Hosting through Developer Connect (recommended) | [modules.md#developer-connect](modules.md#developer-connect) |
 | `altissimo-hq/cloudbuild-notifier/google` | Send Cloud Build results to Slack with Google's Cloud Build notifier on Cloud Run | [modules.md#cloudbuild-notifier](modules.md#cloudbuild-notifier) |
 | `altissimo-hq/organization/github` | Manage a whole GitHub organization: settings, members, teams, repositories, Pages | [modules.md#github-organization](modules.md#github-organization) |
 

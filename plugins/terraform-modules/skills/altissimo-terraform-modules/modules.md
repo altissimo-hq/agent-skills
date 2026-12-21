@@ -212,34 +212,68 @@ GitHub, plus a linked repository resource for each repository you list.
 - **Deprecated in favor of `developer-connect`.** 2nd-gen connections don't reliably post
   build statuses back to GitHub pull requests. The module stays for existing users and
   gets no new features; use `developer-connect` for new work. The inputs are nearly the
-  same (`connection_id` replaces `github_connection_name`).
+  same (`connection_id` replaces `github_connection_name`), but the two use different
+  GitHub Apps, so moving needs the Developer Connect app installed and its own
+  installation ID.
 
-- Needs the Cloud Build GitHub App installed on the GitHub account or org
-  (`github_app_installation_id`) and a GitHub OAuth token in Secret Manager.
+- Needs the [Google Cloud Build](https://github.com/apps/google-cloud-build) GitHub App
+  installed on the GitHub account or org, once, in the browser. Its installation ID
+  (`github_app_installation_id`) is the number at the end of the app's
+  **Configure** URL under `https://github.com/settings/installations` or
+  `https://github.com/organizations/<org>/settings/installations`.
+- Needs a **classic** personal access token in Secret Manager (`repo` and `read:user`,
+  plus `read:org` for an org install). Fine-grained tokens aren't supported.
 - `create_secret = true` creates the secret and grants the Cloud Build service agent
   access to it, but **you add the token as a secret version yourself**. The connection
   points at that version (`latest` by default), so the first apply fails until it exists.
+- With an existing secret (`create_secret = false`), grant
+  `roles/secretmanager.secretAccessor` on it to
+  `service-<PROJECT_NUMBER>@gcp-sa-cloudbuild.iam.gserviceaccount.com` yourself.
+- Without the app install and the token, the connection waits at `PENDING_INSTALL_APP` or
+  `PENDING_USER_OAUTH`, and finishing it in the console makes Google create its own token
+  secret in the project. Set both up first and no browser step is needed per project.
 - `region` defaults to the provider's region; set it if the provider has none.
 - `repositories` are repository names under `github_login`.
 - Uses the `google-beta` provider for the connection resources.
 
 ## developer-connect
 
-`altissimo-hq/developer-connect/google`: the same idea through Developer Connect, which
-Firebase App Hosting and other newer Google products use to reach GitHub.
+`altissimo-hq/developer-connect/google`: the same idea through Developer Connect, the
+recommended way to connect Cloud Build (and Firebase App Hosting) to GitHub. Use `~> 2.0`.
 
-- `github_app` is `FIREBASE` by default (the Firebase App Hosting GitHub App). Use
-  `DEVELOPER_CONNECT` with `github_app_installation_id` for the Developer Connect app.
-- The secret and token work the same way as in `cloudbuildv2-connection`: the module can
-  create the secret and grant the Developer Connect service agent access, but the token
-  version is yours to add.
-- Creates the Developer Connect service identity in the project.
-- Uses `google-beta`.
-- With an existing secret (`create_secret = false`), grant the Developer Connect service
-  agent access to it yourself.
-- The repository links don't set `project`, so they use the `google-beta` provider's
-  default project. Set the provider's project to the module's `project`
-  ([developer-connect#8](https://github.com/altissimo-hq/terraform-google-developer-connect/issues/8)).
+- **One manual step, once per GitHub account or org:** install the Developer Connect
+  GitHub App. Apply without `github_app_installation_id`, open the
+  `installation_state.action_uri` output in a browser and install the app, then take the
+  installation ID from the app's **Configure** URL (under
+  `https://github.com/settings/installations` or
+  `https://github.com/organizations/<org>/settings/installations`) and pass it as
+  `github_app_installation_id`. After that every project is pure Terraform. Without the ID
+  the connection waits at `PENDING_INSTALL_APP`.
+- This is a different app from the Cloud Build one `cloudbuildv2-connection` uses;
+  installing one doesn't install the other.
+- `github_app` defaults to `DEVELOPER_CONNECT` (since 2.0.0; 1.x defaulted to `FIREBASE`).
+  Only `DEVELOPER_CONNECT` and `FIREBASE` are accepted. A 1.x caller that relied on the
+  old default must set `github_app = "FIREBASE"` when upgrading.
+- Needs a **classic** personal access token in Secret Manager (`repo` and `read:user`,
+  plus `read:org` for an org install; `repo`, `user` and `read:org` is tested).
+  `create_secret = true` creates the secret and grants the Developer Connect service agent
+  access, but the token version is yours to add. With `create_secret = false`, grant
+  `roles/secretmanager.secretAccessor` on your existing secret to the service agent
+  yourself.
+- Creates the Developer Connect service identity
+  (`service-<PROJECT_NUMBER>@gcp-sa-devconnect.iam.gserviceaccount.com`) and waits for it
+  and the secret grant before creating the connection.
+- If the project's IAM is authoritative (the `project` module's `iam_policy`, or any
+  `google_project_iam_policy`), list `roles/developerconnect.serviceAgent` for that
+  service agent, or the next apply strips it.
+- **Cloud Build triggers:** point `google_cloudbuild_trigger` at a repository link with
+  `developer_connect_event_config { git_repository_link = ... }`, and give the trigger's
+  service account `roles/developerconnect.readTokenAccessor` so builds can fetch the code.
+- Outputs: `connection_id`, `connection_name`, `installation_state` (with `stage` and
+  `action_uri`), `service_agent_email`, `repository_ids` and `oauth_token_secret_version`.
+- Uses the GA `google` provider and needs `google` and `google-beta` `>= 6.16.0`.
+  Configs created with 1.x (`google-beta`) should be planned after upgrading to confirm
+  there are no changes.
 
 ## cloudbuild-notifier
 
