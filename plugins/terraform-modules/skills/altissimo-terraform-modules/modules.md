@@ -24,6 +24,7 @@ module "project" {
     app = { display_name = "App runtime", roles = ["roles/secretmanager.secretAccessor"] }
   }
 
+  # optional; leave it out to leave the project's IAM alone
   iam_policy = {
     "roles/owner" = ["group:admins@example.com"]
     "roles/run.serviceAgent" = [
@@ -33,15 +34,23 @@ module "project" {
 }
 ```
 
-- **The IAM policy is authoritative.** The module sets the project's whole IAM policy
-  from `iam_policy` plus each service account's `roles`. Any binding not in your config,
-  including ones Google adds for service agents when you enable an API, is removed on the
-  next apply. The default is `{}`, which still sets a policy (an empty one, plus service
-  account roles). Pass `iam_policy = null` to leave the project's IAM alone.
+- **`iam_policy` is optional, and authoritative when set.** Since 2.0.0 it defaults to
+  `null`: the module leaves the project's IAM policy alone and grants each service
+  account's `roles` one binding at a time (`google_project_iam_member`). When you set it,
+  even to `{}`, the module sets the project's whole IAM policy from `iam_policy` plus the
+  service accounts' `roles`, and any binding not in your config, including ones Google
+  adds for service agents when you enable an API, is removed on the next apply.
+- **Upgrading from 1.x:** 1.x defaulted to `{}` (authoritative). A config that left
+  `iam_policy` out now plans to stop managing the policy. Set `iam_policy = {}` to keep
+  managing it, or run
+  `terraform state rm 'module.<name>.google_project_iam_policy.project[0]'` before the first
+  2.0 apply to stop without touching the live policy. A `removed` block doesn't work here,
+  because the module still declares the resource (with `count = 0`).
 - `PROJECT_NUMBER` and `PROJECT_ID` in member strings are replaced with the project's
   values, so service agent bindings can be written before the project exists.
-- When a plan wants to remove a service agent binding, the usual fix is to add that
-  binding to `iam_policy`, not to drop the module's management of IAM.
+- When a plan wants to remove a service agent binding from an authoritative policy, the
+  usual fix is to add that binding to `iam_policy`, not to drop the module's management
+  of IAM.
 - **Removing an API from `services` disables it**, along with the APIs that depend on it
   (`disable_on_destroy` and `disable_dependent_services` are on). Check what depends on an
   API before taking it out.
@@ -61,7 +70,7 @@ module "project" {
 - The module adds a `billing` label set to the billing account ID, merged with your
   `labels`.
 - Use the `iam_policy_etag` output, not `project_iam_policy`, to make another resource
-  wait until the policy has been applied.
+  wait until the policy has been applied (with `iam_policy` set).
 
 ## folders
 
@@ -86,11 +95,9 @@ module "folders" {
   updated display name, or move the projects out first.
 - A folder with bindings gets an **authoritative** IAM policy: bindings not listed are
   removed. A folder with an empty map gets no policy resource, so its IAM is untouched.
-- **But a principal with an empty role list wipes the folder's IAM:**
-  `{ "group:x@example.com" = [] }` passes the "has bindings" check, then ends up with no
-  bindings, so the folder gets an empty authoritative policy. Use `{}` for "leave IAM
-  alone", never a principal with `[]`
-  ([folders#10](https://github.com/altissimo-hq/terraform-google-folders/issues/10)).
+- A principal with an empty role list (`{ "group:x@example.com" = [] }`) is dropped, and
+  a folder left with no principals gets no policy. Before 1.1.1, that case set an empty
+  authoritative policy and wiped the folder's IAM, so use 1.1.1 or later.
 - Folders are created under a single `parent`. Use one module call per parent for nested
   folders, passing the parent folder's ID from the first call's `folders` output.
 
@@ -101,18 +108,41 @@ doesn't create one): its IAM policy and budgets.
 
 - Find the account by `billing_account_id` or by `billing_account_name` (display name);
   give exactly one.
-- **The IAM policy is always authoritative**, and there's no `null` escape: the default
-  `{}` would remove every role on the account. Always list every billing admin and user
-  you want to keep, and read the plan carefully.
-- `billing_project_id` is required: a project with the Cloud Billing API enabled, used
-  as the quota project for billing API calls.
-- The module declares its own `google` provider block, so it **can't be used with
-  `count`, `for_each` or `depends_on`**. Use one module block per billing account.
+```hcl
+# With user credentials, the Billing and Budgets APIs need a quota project.
+# Use an aliased provider so the rest of the config isn't billed to it.
+provider "google" {
+  alias                 = "billing"
+  billing_project       = "example-billing"   # has both APIs enabled
+  user_project_override = true
+}
+
+module "billing_account" {
+  source    = "altissimo-hq/billing-account/google"
+  version   = "<latest>"
+  providers = { google = google.billing }
+
+  billing_account_id = "000000-000000-000000"
+  budgets = {
+    "Monthly" = { amount = 500 }
+  }
+}
+```
+
+- **`iam_policy` is optional, and authoritative when set.** Since 2.0.0 it defaults to
+  `null`, which leaves the account's IAM alone. When set, it replaces every role on the
+  account, so list every billing admin and user to keep, and read the plan.
+- **Provider settings come from the caller** (since 2.0.0; 1.x had its own provider
+  block). With user credentials, pass a provider with `billing_project` and
+  `user_project_override = true`. Make it an alias: on the default provider every API call
+  in the config is billed to that project, which then needs every API the config uses.
+  `count`, `for_each` and `depends_on` work on the module.
 - `budgets` is a map of budget name to settings; each is built with the
-  `terraform-google-modules/project-factory` budget submodule. Alerts default to 50%, 70%
-  and 100% of current spend.
+  `terraform-google-modules/project-factory` budget submodule (pinned to an exact
+  version). Alerts default to 50%, 70% and 100% of current spend.
 - `gcloud_command` (optional) lists the budgets that exist on the account (the
-  `budget_names` output), so you can spot ones that aren't in your config.
+  `budget_names` output), so you can spot ones that aren't in your config. Only this needs
+  `billing_project_id`, as the gcloud quota project.
 
 ## organization
 
@@ -128,19 +158,19 @@ a Terraform admin project with a service account and state bucket.
 - With `create_terraform_project = true` it creates a service account key and stores it
   in Secret Manager. The key's private material is also in Terraform state, so protect
   the state bucket. Prefer service account impersonation over keys where you can.
-- It calls `project` and `folders` internally (see those sections for their behavior).
+- It calls `project` and `folders` internally, pinned to `~> 1.0` (see those sections).
   `DOMAIN` in folder principals is replaced with `domain`. It doesn't pass `iam_policy`
-  to `project`, so each project it creates gets the project module's default: an empty
-  authoritative policy plus its service accounts' roles.
-- The module declares its own `google` provider block (alias `sa`, which impersonates the
-  Terraform service account), so it **can't be used with `count`, `for_each` or
-  `depends_on`**.
-- Leave `create_terraform_project` on: with `false`, the group memberships for the
-  Terraform service account still reference `module.terraform.0`, which should fail at
-  plan time
-  ([organization#10](https://github.com/altissimo-hq/terraform-google-organization/issues/10)).
-- The default `projects` are placed in a folder named `Common`, so keep a `Common` entry in
-  `folders` or override `projects`.
+  for `projects`, so each one gets project 1.x's default: an empty authoritative policy
+  plus its service accounts' roles.
+- **Provider settings come from the caller** (since 2.0.0; 1.x had its own provider
+  blocks). With user credentials, the Cloud Identity API needs a quota project: set
+  `billing_project` and `user_project_override = true`, or impersonate a service account.
+  In a brand-new org no such project exists yet, so apply once with `groups = {}` or
+  create the quota project first.
+- **The defaults create a lot:** a set of `gcp-*` groups and shared VPC host, logging and
+  monitoring projects in a `Common` folder. Set `groups`, `folders` and `projects`
+  explicitly; with `folders = {}`, also set `projects = {}`.
+- `create_terraform_project` defaults to `false`; both settings plan cleanly since 2.0.0.
 - Once an org is past bootstrap, managing IAM, folders and projects with `folders` and
   `project` directly (one config each) is usually easier to change safely.
 
@@ -177,22 +207,31 @@ module "example_com" {
   zone is serving.
 - Records the module doesn't manage are left alone; `force_destroy = true` deletes them
   when the zone is destroyed.
-- **Public zones only.** The `zone_visibility` input exists but isn't passed to the zone,
-  so every zone is public whatever it says
-  ([dns-zone#10](https://github.com/altissimo-hq/terraform-google-dns-zone/issues/10)).
-  Use `google_dns_managed_zone` directly for a private zone.
+- **Private zones** (since 1.1.0): set `zone_visibility = "private"` and list the VPC
+  networks that can resolve it in `private_networks`
+  (`projects/<project>/global/networks/<name>`); the plan fails without one. DNSSEC
+  applies to public zones only. Before 1.1.0, `zone_visibility` was ignored and every zone
+  was public.
 
 ## group
 
 `altissimo-hq/group/google`: Cloud Identity groups and their owners, managers and members.
 It's a fork of Google's
 [terraform-google-modules/group/google](https://registry.terraform.io/modules/terraform-google-modules/group/google),
-kept in sync with it, with one change: it ignores changes to `initial_group_config`, so
-groups that were imported or created another way aren't replaced. Its version line is its
-own (1.x here, 0.x upstream), and it requires the Google provider `>= 6.0, < 9`.
+kept in sync with it, with one change: it ignores changes to `initial_group_config`. Its
+version line is its own (1.x here, 0.x upstream), and it requires the Google provider
+`>= 6.0, < 9`.
 
-- **Prefer Google's upstream module** unless you hit that replacement. The inputs are the
-  same, so switching is a `source` and `version` change.
+- **Why it exists: to manage groups Terraform didn't create.** On upstream, importing an
+  existing group makes the next plan replace it
+  (`initial_group_config = "EMPTY" # forces replacement`): the value is never read back
+  from Google, so it's null in state, and the provider treats any change as replace-only.
+- **Which to use:** if Terraform creates all your groups, upstream works the same, and
+  switching is a `source` and `version` change. Use the fork if you import groups or
+  already have imported groups in state; moving those to upstream would plan a
+  replacement.
+- Import into the module with
+  `import { id = "groups/<group id>" to = module.<name>.google_cloud_identity_group.group }`.
 - With user credentials (ADC), the Cloud Identity API needs a quota project:
   set `user_project_override = true` and `billing_project` on the provider.
 - The module manages **groups and membership only, not group settings** (who can post,
@@ -292,8 +331,9 @@ Prerequisites (see the repo README for exact roles):
 and timeout). The image defaults to Google's `slack:latest`; pin a digest if you need
 repeatable deploys.
 
-- The module declares its own `google` provider block (from `project_id` and `region`), so
-  it **can't be used with `count`, `for_each` or `depends_on`**.
+- **Provider settings come from the caller** (since 2.0.0; 1.x had its own provider
+  block and always used Application Default Credentials). Resources set
+  `project = var.project_id`, and `count`, `for_each` and `depends_on` work on the module.
 - The Pub/Sub subscription is always named `cloud-builds-notifier`, so use one notifier
   per project.
 - Changing the config or template replaces the Cloud Run service.
@@ -304,9 +344,17 @@ repeatable deploys.
 members, teams, repositories (with default branches, Pages, collaborators and
 vulnerability alerts).
 
-- The module declares its own `github` provider block from `organization` and `token`,
-  so it **can't be used with `count`, `for_each` or `depends_on`**. One module block per
-  org.
+- **Configure the `github` provider yourself** (since 2.0.0; there's no `token` input):
+  set `owner` to the organization and use a token with admin rights on it. The plan fails
+  if the provider's owner isn't `organization`. `count`, `for_each` and `depends_on`
+  work on the module.
+
+  ```hcl
+  provider "github" {
+    owner = "example-org"
+    token = var.github_token
+  }
+  ```
 - Repositories default to **private** with issues on; set `visibility = "public"`
   explicitly.
 - `admins` and `members` are authoritative for the people listed: removing someone from
