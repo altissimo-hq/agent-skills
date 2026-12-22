@@ -1,6 +1,6 @@
 ---
 name: altissimo-terraform-modules
-description: "Use Altissimo's open-source Terraform modules (registry namespace altissimo-hq) correctly: which module fits a job, how to wire them together, the behaviors that can surprise you (authoritative IAM policies, APIs disabled on removal, provider blocks inside modules, a deprecated module), and how to report a bug or request a feature. Use when a Terraform config uses or might use an altissimo-hq module (project, folders, billing-account, organization, dns-zone, group, cloudbuildv2-connection, developer-connect, cloudbuild-notifier, github organization), when writing or reviewing a source = \"altissimo-hq/...\" block, when a plan from one of these modules shows unexpected changes, or when someone wants to file an issue against one."
+description: "Use Altissimo's open-source Terraform modules (registry namespace altissimo-hq) correctly: which module fits a job, how to wire them together, the behaviors that can surprise you (authoritative IAM policies, APIs disabled on removal, quota projects with user credentials, importing existing groups, a deprecated module), and how to report a bug or request a feature. Use when a Terraform config uses or might use an altissimo-hq module (project, folders, billing-account, organization, dns-zone, group, cloudbuildv2-connection, developer-connect, cloudbuild-notifier, github organization), when writing or reviewing a source = \"altissimo-hq/...\" block, when a plan from one of these modules shows unexpected changes, or when someone wants to file an issue against one."
 ---
 
 # Altissimo Terraform modules
@@ -33,12 +33,12 @@ API after a release; trust the API.
 
 | Module (`source =`) | Use it to | Details |
 | ------------------- | --------- | ------- |
-| `altissimo-hq/project/google` | Create a GCP project with its APIs, service accounts and an authoritative project IAM policy | [modules.md#project](modules.md#project) |
+| `altissimo-hq/project/google` | Create a GCP project with its APIs, service accounts and, optionally, an authoritative project IAM policy | [modules.md#project](modules.md#project) |
 | `altissimo-hq/folders/google` | Create folders under an org or folder, each with an authoritative IAM policy | [modules.md#folders](modules.md#folders) |
-| `altissimo-hq/billing-account/google` | Manage an existing billing account's IAM policy and budgets | [modules.md#billing-account](modules.md#billing-account) |
+| `altissimo-hq/billing-account/google` | Manage an existing billing account's budgets and, optionally, its IAM policy | [modules.md#billing-account](modules.md#billing-account) |
 | `altissimo-hq/organization/google` | Bootstrap a brand-new GCP organization: org IAM, groups, folders, projects, a Terraform project | [modules.md#organization](modules.md#organization) |
-| `altissimo-hq/dns-zone/google` | Create a Cloud DNS zone and its A, AAAA, CNAME, MX, NS and TXT records | [modules.md#dns-zone](modules.md#dns-zone) |
-| `altissimo-hq/group/google` | Manage Cloud Identity groups and memberships (a fork of Google's group module) | [modules.md#group](modules.md#group) |
+| `altissimo-hq/dns-zone/google` | Create a public or private Cloud DNS zone and its A, AAAA, CNAME, MX, NS and TXT records | [modules.md#dns-zone](modules.md#dns-zone) |
+| `altissimo-hq/group/google` | Manage Cloud Identity groups and memberships, including groups imported from outside Terraform (a fork of Google's group module) | [modules.md#group](modules.md#group) |
 | `altissimo-hq/cloudbuildv2-connection/google` | Deprecated: connect GitHub repositories to Cloud Build (2nd gen); use `developer-connect` for new work | [modules.md#cloudbuildv2-connection](modules.md#cloudbuildv2-connection) |
 | `altissimo-hq/developer-connect/google` | Connect GitHub repositories to Cloud Build or Firebase App Hosting through Developer Connect (recommended) | [modules.md#developer-connect](modules.md#developer-connect) |
 | `altissimo-hq/cloudbuild-notifier/google` | Send Cloud Build results to Slack with Google's Cloud Build notifier on Cloud Run | [modules.md#cloudbuild-notifier](modules.md#cloudbuild-notifier) |
@@ -62,7 +62,11 @@ and `dns-zone` per domain. `developer-connect` (or, in existing setups, `cloudbu
    `terraform import`) and use `moved` blocks or `terraform state mv` when you rename or
    restructure. Never let a plan destroy and recreate a project, folder, zone or group to
    get it under Terraform.
-4. **Read the module's code when behavior surprises you.** These modules are small, so
+4. **The modules use your providers.** None declares its own `provider` block, so pass
+   credentials, impersonation and quota-project settings on your provider (an aliased one
+   with `providers = { ... }` when only one module needs them). Several 2.0.0 releases
+   made this change; read their release notes when upgrading from 1.x.
+5. **Read the module's code when behavior surprises you.** These modules are small, so
    the source answers most questions faster than guessing.
 
 ## Reporting a bug or asking for a feature
