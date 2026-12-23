@@ -1,6 +1,6 @@
 {
   "name": "terraform-modules",
-  "version": "0.4.1",
+  "version": "0.4.2",
   "description": "Use Altissimo's open-source Terraform modules for Google Cloud and GitHub: which module fits a job, how they work together, the behaviors that can surprise you, and how to report issues.",
   "author": {
     "name": "Altissimo LLC",
