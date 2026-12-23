@@ -160,10 +160,16 @@ a Terraform admin project with a service account and state bucket.
 - With `create_terraform_project = true` it creates a service account key and stores it
   in Secret Manager. The key's private material is also in Terraform state, so protect
   the state bucket. Prefer service account impersonation over keys where you can.
-- It calls `project` and `folders` internally, pinned to `~> 1.0` (see those sections).
-  `DOMAIN` in folder principals is replaced with `domain`. It doesn't pass `iam_policy`
-  for `projects`, so each one gets project 1.x's default: an empty authoritative policy
-  plus its service accounts' roles.
+- It calls `project` (`~> 2.0`) and `folders` (`~> 1.1`) internally (see those sections).
+  `DOMAIN` in folder principals is replaced with `domain`. Each entry in `projects` takes
+  an optional `iam_policy`, passed to `project`: `null` (the default) leaves the project's
+  IAM policy alone; a map, even `{}`, is authoritative.
+- **Upgrading from 2.x** (3.0.0): 2.x gave each of `projects` an empty authoritative
+  policy, so each now plans to **destroy** `google_project_iam_policy`. Never apply that
+  plan: it empties the project's IAM policy. Before the first 3.0 apply, set
+  `iam_policy = {}` on each project, or run
+  `terraform state rm 'module.<name>.module.project["<key>"].google_project_iam_policy.project[0]'`
+  for each. The Terraform project keeps its explicit policy and plans no IAM change.
 - **Provider settings come from the caller** (since 2.0.0; 1.x had its own provider
   blocks). With user credentials, the Cloud Identity API needs a quota project: set
   `billing_project` and `user_project_override = true`, or impersonate a service account.
