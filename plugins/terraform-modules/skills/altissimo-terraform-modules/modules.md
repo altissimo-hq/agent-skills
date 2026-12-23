@@ -41,10 +41,12 @@ module "project" {
   service accounts' `roles`, and any binding not in your config, including ones Google
   adds for service agents when you enable an API, is removed on the next apply.
 - **Upgrading from 1.x:** 1.x defaulted to `{}` (authoritative). A config that left
-  `iam_policy` out now plans to stop managing the policy. Set `iam_policy = {}` to keep
-  managing it, or run
-  `terraform state rm 'module.<name>.google_project_iam_policy.project[0]'` before the first
-  2.0 apply to stop without touching the live policy. A `removed` block doesn't work here,
+  `iam_policy` out now plans to **destroy** `google_project_iam_policy`. Never apply that
+  plan: destroying it sets an empty IAM policy on the project, removing every binding and
+  locking out anyone without organization-level access. Before the first 2.0 apply, set
+  `iam_policy = {}` to keep managing it, or run
+  `terraform state rm 'module.<name>.google_project_iam_policy.project[0]'` to stop
+  managing it and leave the live policy as it is. A `removed` block doesn't work here,
   because the module still declares the resource (with `count = 0`).
 - `PROJECT_NUMBER` and `PROJECT_ID` in member strings are replaced with the project's
   values, so service agent bindings can be written before the project exists.
