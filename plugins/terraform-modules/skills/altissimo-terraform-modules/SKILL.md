@@ -55,6 +55,8 @@ and `dns-zone` per domain. `developer-connect` (or, in existing setups, `cloudbu
 
 1. **Pin an exact version** (`version = "1.0.17"`, not `~> 1.0`) and let Renovate or
    Dependabot propose upgrades. Read the release notes on GitHub before bumping, then plan.
+   The module READMEs show `~> X.Y` in their examples only to illustrate; pin exactly in
+   real configs.
 2. **Plan before you apply, and read the plan.** Several modules set *authoritative* IAM
    policies: anything not in your config is removed. Say how many resources are added,
    changed and destroyed, and call out every destroy and every IAM binding removed.

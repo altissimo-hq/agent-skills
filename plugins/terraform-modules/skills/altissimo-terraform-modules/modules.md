@@ -69,8 +69,9 @@ module "project" {
   network right after creating the project (enabling the Compute API to do it). In orgs
   that enforce `constraints/compute.skipDefaultNetworkCreation` there is no default
   network, so set `auto_create_network = true` to skip that work.
-- The module adds a `billing` label set to the billing account ID, merged with your
-  `labels`.
+- When `billing_account` is set, the module adds a `billing` label with the billing
+  account ID in lowercase, merged with your `labels`. Before 2.0.3, leaving
+  `billing_account` out failed the plan.
 - Use the `iam_policy_etag` output, not `project_iam_policy`, to make another resource
   wait until the policy has been applied (with `iam_policy` set).
 
@@ -93,15 +94,22 @@ module "folders" {
 ```
 
 - The map key is the folder's **display name**. Renaming a key replaces the folder, and
-  `deletion_protection` (on by default) blocks that. Rename with a `moved` block and an
-  updated display name, or move the projects out first.
+  `deletion_protection` (on by default) blocks that. Rename with a `moved` block for
+  `google_folder.folders` (the display name then updates in place) **and** one for
+  `google_folder_iam_policy.folders` if the folder has bindings; without the second, the
+  old key's policy is destroyed and the folder's IAM emptied.
 - A folder with bindings gets an **authoritative** IAM policy: bindings not listed are
   removed. A folder with an empty map gets no policy resource, so its IAM is untouched.
+- **Removing a folder's last role empties its IAM.** "Untouched" holds only for a folder
+  that never had roles. Changing a folder from roles to `{}` plans to destroy its
+  `google_folder_iam_policy`, and destroying it sets an empty policy, removing every
+  binding. To stop managing it and keep the live bindings, run
+  `terraform state rm 'module.<name>.google_folder_iam_policy.folders["<folder>"]'` first.
 - A principal with an empty role list (`{ "group:x@example.com" = [] }`) is dropped, and
   a folder left with no principals gets no policy. Before 1.1.1, that case set an empty
   authoritative policy and wiped the folder's IAM, so use 1.1.1 or later.
 - Folders are created under a single `parent`. Use one module call per parent for nested
-  folders, passing the parent folder's ID from the first call's `folders` output.
+  folders, passing `module.<first>.folders["<name>"].name` (`folders/<id>`) as `parent`.
 
 ## billing-account
 
@@ -139,9 +147,22 @@ module "billing_account" {
   `user_project_override = true`. Make it an alias: on the default provider every API call
   in the config is billed to that project, which then needs every API the config uses.
   `count`, `for_each` and `depends_on` work on the module.
-- `budgets` is a map of budget name to settings; each is built with the
+- `budgets` is a map of budget display name to settings; each is built with the
   `terraform-google-modules/project-factory` budget submodule (pinned to an exact
-  version). Alerts default to 50%, 70% and 100% of current spend.
+  version). Unless set, alerts fire at 50%, 70% and 100% of current spend, counting all
+  credits (2.1.0 made those defaults real; before, the provider's matching defaults
+  applied). `amount` is in the account's currency; `projects` takes project IDs (empty:
+  the whole account); `services` takes service IDs **without** the `services/` prefix
+  (the submodule adds it). With no `alert_pubsub_topic` or notification channels, Google
+  emails the account's billing admins and users. The `budgets` output has each managed
+  budget's resource name.
+- **Google provider 9:** the pinned budget submodule allows `google < 9`, so configs using
+  this module stay on provider 8 until the pin is raised. 2.1.0 requires Terraform
+  `>= 1.3` and google `>= 6.0`.
+- **Upgrading from 1.x with `iam_policy` left out:** 1.x defaulted it to `{}`, so the plan
+  shows the policy resource destroyed. Read the plan; to keep the live policy, run
+  `terraform state rm 'module.<name>.google_billing_account_iam_policy.billing_account'`
+  before applying.
 - `gcloud_command` (optional) lists the budgets that exist on the account (the
   `budget_names` output), so you can spot ones that aren't in your config. Only this needs
   `billing_project_id`, as the gcloud quota project.
@@ -179,6 +200,12 @@ a Terraform admin project with a service account and state bucket.
   monitoring projects in a `Common` folder. Set `groups`, `folders` and `projects`
   explicitly; with `folders = {}`, also set `projects = {}`.
 - `create_terraform_project` defaults to `false`; both settings plan cleanly since 2.0.0.
+- `admin_user` (default `admin`) must be a real user, `<admin_user>@<domain>`, before the
+  first apply: it gets `admin_roles` and owns every group.
+- Group keys are the email before `@<domain>`; `roles` may be left out (before 3.1.0
+  that failed the plan).
+- Outputs (3.1.0): `folders`, `groups` (id and email) and `projects` (project_id, number,
+  name), besides `org`, `terraform_project` and `iam_policy_bindings`.
 - Once an org is past bootstrap, managing IAM, folders and projects with `folders` and
   `project` directly (one config each) is usually easier to change safely.
 
@@ -215,6 +242,9 @@ module "example_com" {
   zone is serving.
 - Records the module doesn't manage are left alone; `force_destroy = true` deletes them
   when the zone is destroyed.
+- `ns_records` is for delegating subdomains; don't add `"@"`, since Cloud DNS creates the
+  apex NS and SOA itself. Only A, AAAA, CNAME, MX, NS and TXT are supported (CAA, SRV
+  and PTR are requested in the module's issue #13).
 - **Private zones** (since 1.1.0): set `zone_visibility = "private"` and list the VPC
   networks that can resolve it in `private_networks`
   (`projects/<project>/global/networks/<name>`); the plan fails without one. DNSSEC
@@ -286,7 +316,7 @@ GitHub, plus a linked repository resource for each repository you list.
 ## developer-connect
 
 `altissimo-hq/developer-connect/google`: the same idea through Developer Connect, the
-recommended way to connect Cloud Build (and Firebase App Hosting) to GitHub. Use `~> 2.0`.
+recommended way to connect Cloud Build (and Firebase App Hosting) to GitHub.
 
 - **One manual step, once per GitHub account or org:** install the Developer Connect
   GitHub App. Apply without `github_app_installation_id`, open the
@@ -303,6 +333,8 @@ recommended way to connect Cloud Build (and Firebase App Hosting) to GitHub. Use
   old default must set `github_app = "FIREBASE"` when upgrading.
 - Needs a **classic** personal access token in Secret Manager (`repo` and `read:user`,
   plus `read:org` for an org install; `repo`, `user` and `read:org` is tested).
+  Prefer a **dedicated machine user's** token: the connection acts as the token's owner
+  and breaks when that person leaves or loses admin access.
   `create_secret = true` creates the secret and grants the Developer Connect service agent
   access, but the token version is yours to add. With `create_secret = false`, grant
   `roles/secretmanager.secretAccessor` on your existing secret to the service agent
@@ -318,6 +350,8 @@ recommended way to connect Cloud Build (and Firebase App Hosting) to GitHub. Use
   service account `roles/developerconnect.readTokenAccessor` so builds can fetch the code.
 - Outputs: `connection_id`, `connection_name`, `installation_state` (with `stage` and
   `action_uri`), `service_agent_email`, `repository_ids` and `oauth_token_secret_version`.
+- `region` defaults to the provider's region; with neither set, the plan fails with a
+  precondition saying so (2.0.1). `repositories` are names under `github_login`.
 - Uses the GA `google` provider and needs `google` and `google-beta` `>= 6.16.0`.
   Configs created with 1.x (`google-beta`) should be planned after upgrading to confirm
   there are no changes.
@@ -325,26 +359,38 @@ recommended way to connect Cloud Build (and Firebase App Hosting) to GitHub. Use
 ## cloudbuild-notifier
 
 `altissimo-hq/cloudbuild-notifier/google`: deploys Google's Cloud Build Slack notifier to
-Cloud Run, fed by the `cloud-builds` Pub/Sub topic.
+Cloud Run, fed by the `cloud-builds` Pub/Sub topic through a push subscription.
 
-Prerequisites (see the repo README for exact roles):
+The module creates the topic and a config bucket by default (`create_pubsub_topic`,
+`create_bucket`), the config and template objects, the Cloud Run service and the
+invoker's `roles/run.invoker`. You provide (see the README's "Before you apply"):
 
-- a service account that Pub/Sub uses to invoke the Cloud Run service (`service_account`);
-- the Slack webhook URL in a Secret Manager secret, readable by the Compute Engine default
-  service account;
-- a bucket for the notifier's config and template (the module can create it and upload
-  `slack_config_yaml` and `slack_template_json`).
+- the Slack webhook URL in a Secret Manager secret (added by hand, so it stays out of
+  state), readable by the Compute Engine default service account, which the notifier
+  runs as;
+- the Compute Engine API enabled (the module looks up that default service account),
+  plus Cloud Run, Pub/Sub, Cloud Build and Secret Manager;
+- a service account Pub/Sub uses to invoke the service (`service_account`);
+- only where Pub/Sub was enabled on or before 2021-04-08: `roles/iam.serviceAccountTokenCreator`
+  for the Pub/Sub service agent.
 
-`filter` is a CEL expression choosing which builds notify (by default success, failure
-and timeout). The image defaults to Google's `slack:latest`; pin a digest if you need
-repeatable deploys.
-
+- `filter` is a CEL expression choosing which builds notify (by default success, failure
+  and timeout).
+- The built-in template assumes **GitHub triggers** (`REPO_FULL_NAME`, `BRANCH_NAME`,
+  `COMMIT_SHA`). Its trigger link uses `trigger_region` (default `region`; `global` for
+  global triggers); before 2.1.0 it was hard-coded to `us-central1`.
+- **Changing the config or template replaces the Cloud Run service** (and its invoker
+  grant): expect a short gap in notifications.
+- The image defaults to Google's `slack:latest`. Cloud Run resolves the tag only when it
+  deploys, so it neither updates on its own nor stays put: it changes on the next
+  unrelated deploy. Pin a digest for repeatable deploys.
+- One notifier per project by default; set `subscription_name` and `service_name` (2.1.0)
+  to run a second one.
 - **Provider settings come from the caller** (since 2.0.0; 1.x had its own provider
   block and always used Application Default Credentials). Resources set
   `project = var.project_id`, and `count`, `for_each` and `depends_on` work on the module.
-- The Pub/Sub subscription is always named `cloud-builds-notifier`, so use one notifier
-  per project.
-- Changing the config or template replaces the Cloud Run service.
+- Planned for 3.0.0 (issue #14): its own runtime and invoker service accounts by default,
+  Cloud Run v2, and a pinned image digest.
 
 ## github-organization
 
@@ -365,6 +411,15 @@ vulnerability alerts).
   ```
 - Repositories default to **private** with issues on; set `visibility = "public"`
   explicitly.
+- **`settings` replaces unset values with defaults.** With `settings = null` (the
+  default) the org's settings are left alone. Once set, `billing_email` is required, and
+  every field you leave out is set to the module's default, not kept: some are
+  permissive (members can create public repositories; secret scanning, push protection
+  and Dependabot off for new repositories). Set the ones that matter explicitly, and read
+  the plan the first time. (Issue #22 proposes keeping live values instead.)
+- Each team's `maintainers` and `members` lists are authoritative: people added to the
+  team by hand are removed. The keys of a repository's `teams` map must also be keys of
+  `teams`.
 - `admins` and `members` are authoritative for the people listed: removing someone from
   the list removes them from the org. People in the org but not in the lists aren't
   removed; they show up in the `unmanaged_members` output. `unmanaged_repositories`,
