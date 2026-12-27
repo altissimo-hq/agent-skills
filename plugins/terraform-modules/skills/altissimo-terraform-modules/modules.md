@@ -286,12 +286,14 @@ version line is its own (1.x here, 0.x upstream), and it requires the Google pro
 `altissimo-hq/cloudbuildv2-connection/google`: a Cloud Build (2nd gen) connection to
 GitHub, plus a linked repository resource for each repository you list.
 
-- **Deprecated in favor of `developer-connect`.** 2nd-gen connections don't reliably post
-  build statuses back to GitHub pull requests. The module stays for existing users and
-  gets no new features; use `developer-connect` for new work. The inputs are nearly the
-  same (`connection_id` replaces `github_connection_name`), but the two use different
-  GitHub Apps, so moving needs the Developer Connect app installed and its own
-  installation ID.
+- **Maintained, alongside `developer-connect`** (deprecated in 1.0.x, not since 1.1.0).
+  Google supports both Cloud Build repositories (2nd gen) and Developer Connect; only 1st
+  gen is legacy. Use this module when a trigger on a connected repository has to be
+  manual, Pub/Sub or webhook, which Developer Connect repositories don't support. Use
+  `developer-connect` for GitLab or Bitbucket, for Firebase App Hosting, or by default
+  for new setups (Altissimo's choice). The inputs are nearly the same (`connection_id`
+  replaces `github_connection_name`), but the two use different GitHub Apps, so moving
+  needs the Developer Connect app installed and its own installation ID.
 
 - Needs the [Google Cloud Build](https://github.com/apps/google-cloud-build) GitHub App
   installed on the GitHub account or org, once, in the browser. Its installation ID
@@ -309,14 +311,21 @@ GitHub, plus a linked repository resource for each repository you list.
 - Without the app install and the token, the connection waits at `PENDING_INSTALL_APP` or
   `PENDING_USER_OAUTH`, and finishing it in the console makes Google create its own token
   secret in the project. Set both up first and no browser step is needed per project.
-- `region` defaults to the provider's region; set it if the provider has none.
-- `repositories` are repository names under `github_login`.
-- Uses the `google-beta` provider for the connection resources.
+- `region` defaults to the provider's region (since 1.1.0; before, it defaulted to `""`).
+  If neither is set, the plan fails with a precondition asking for one. Triggers must be in
+  the connection's region.
+- `repositories` are repository names under `github_login`. A trigger refers to one with
+  `repository_event_config { repository = module.<name>.repository_ids["<repo>"] }`.
+- Uses the `google-beta` provider for the connection resources; requires Terraform
+  `>= 1.3` and google and google-beta `>= 6.0` (since 1.1.0).
+- 1.1.0 removed a data source that read the token secret: on 1.0.x with
+  `create_secret = true`, it failed the first apply before the token existed, and later
+  copied the token into Terraform state. Upgrade to 1.1.0.
 
 ## developer-connect
 
-`altissimo-hq/developer-connect/google`: the same idea through Developer Connect, the
-recommended way to connect Cloud Build (and Firebase App Hosting) to GitHub.
+`altissimo-hq/developer-connect/google`: the same idea through Developer Connect, which
+also covers GitLab and Bitbucket and Firebase App Hosting. Altissimo uses it for new setups.
 
 - **One manual step, once per GitHub account or org:** install the Developer Connect
   GitHub App. Apply without `github_app_installation_id`, open the
