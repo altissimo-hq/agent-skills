@@ -290,8 +290,9 @@ GitHub, plus a linked repository resource for each repository you list.
   Google supports both Cloud Build repositories (2nd gen) and Developer Connect; only 1st
   gen is legacy. Use this module when a trigger on a connected repository has to be
   manual, Pub/Sub or webhook, which Developer Connect repositories don't support. Use
-  `developer-connect` for GitLab or Bitbucket, for Firebase App Hosting, or by default
-  for new setups (Altissimo's choice). The inputs are nearly the same (`connection_id`
+  `developer-connect` for Firebase App Hosting, or by default for new setups (Altissimo's
+  choice). Both modules connect GitHub only; Cloud Build 2nd gen supports GitLab and
+  Bitbucket too, so that isn't a reason to pick one. The inputs are nearly the same (`connection_id`
   replaces `github_connection_name`), but the two use different GitHub Apps, so moving
   needs the Developer Connect app installed and its own installation ID.
 
@@ -324,8 +325,9 @@ GitHub, plus a linked repository resource for each repository you list.
 
 ## developer-connect
 
-`altissimo-hq/developer-connect/google`: the same idea through Developer Connect, which
-also covers GitLab and Bitbucket and Firebase App Hosting. Altissimo uses it for new setups.
+`altissimo-hq/developer-connect/google`: the same idea through Developer Connect, whose
+connections Firebase App Hosting can use as well as Cloud Build. GitHub only. Altissimo uses
+it for new setups.
 
 - **One manual step, once per GitHub account or org:** install the Developer Connect
   GitHub App. Apply without `github_app_installation_id`, open the
