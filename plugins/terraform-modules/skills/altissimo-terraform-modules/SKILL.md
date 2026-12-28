@@ -1,6 +1,6 @@
 ---
 name: altissimo-terraform-modules
-description: "Use Altissimo's open-source Terraform modules (registry namespace altissimo-hq) correctly: which module fits a job, how to wire them together, the behaviors that can surprise you (authoritative IAM policies, APIs disabled on removal, quota projects with user credentials, importing existing groups, choosing between Cloud Build connection modules), and how to report a bug or request a feature. Use when a Terraform config uses or might use an altissimo-hq module (project, folders, billing-account, organization, dns-zone, group, cloudbuildv2-connection, developer-connect, cloudbuild-notifier, github organization), when writing or reviewing a source = \"altissimo-hq/...\" block, when a plan from one of these modules shows unexpected changes, or when someone wants to file an issue against one."
+description: "Use Altissimo's open-source Terraform modules (registry namespace altissimo-hq) correctly: which module fits a job, how to wire them together, the behaviors that can surprise you (authoritative IAM policies, APIs disabled on removal, quota projects with user credentials, importing existing groups, write-only secrets, choosing between Cloud Build connection modules), and how to report a bug or request a feature. Use when a Terraform config uses or might use an altissimo-hq module (project, folders, billing-account, organization, dns-zone, group, secrets, cloudbuildv2-connection, developer-connect, cloudbuild-notifier, github organization), when writing or reviewing a source = \"altissimo-hq/...\" block, when a plan from one of these modules shows unexpected changes, or when someone wants to file an issue against one."
 ---
 
 # Altissimo Terraform modules
@@ -38,6 +38,7 @@ API after a release; trust the API.
 | `altissimo-hq/billing-account/google` | Manage an existing billing account's budgets and, optionally, its IAM policy | [modules.md#billing-account](modules.md#billing-account) |
 | `altissimo-hq/organization/google` | Bootstrap a brand-new GCP organization: org IAM, groups, folders, projects, a Terraform project | [modules.md#organization](modules.md#organization) |
 | `altissimo-hq/dns-zone/google` | Create a public or private Cloud DNS zone and its A, AAAA, CNAME, MX, NS and TXT records | [modules.md#dns-zone](modules.md#dns-zone) |
+| `altissimo-hq/secrets/google` | Manage a project's Secret Manager secrets, per-secret IAM, optional versions (standard, write-only, or generated passwords) and unmanaged-secret drift | [modules.md#secrets](modules.md#secrets) |
 | `altissimo-hq/group/google` | Manage Cloud Identity groups and memberships, including groups imported from outside Terraform (a fork of Google's group module) | [modules.md#group](modules.md#group) |
 | `altissimo-hq/cloudbuildv2-connection/google` | Connect GitHub repositories to Cloud Build (2nd gen); needed for manual, Pub/Sub or webhook triggers on a connected repository | [modules.md#cloudbuildv2-connection](modules.md#cloudbuildv2-connection) |
 | `altissimo-hq/developer-connect/google` | Connect GitHub repositories to Cloud Build or Firebase App Hosting through Developer Connect; what Altissimo uses for new setups | [modules.md#developer-connect](modules.md#developer-connect) |
@@ -47,6 +48,7 @@ API after a release; trust the API.
 How they fit together: `organization/google` bootstraps a new org and itself calls
 `project` and `folders`. In an org that already exists, use `folders` for the hierarchy,
 `project` once per project (one Terraform config per project works well),
+`secrets` for a project's Secret Manager secrets and per-secret IAM,
 `billing-account` for the billing account, `group` for the groups you grant roles to,
 and `dns-zone` per domain. `developer-connect` or `cloudbuildv2-connection` and
 `cloudbuild-notifier` go in the project that runs your builds.
