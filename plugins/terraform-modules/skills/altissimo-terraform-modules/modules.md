@@ -257,6 +257,71 @@ module "example_com" {
   applies to public zones only. Before 1.1.0, `zone_visibility` was ignored and every zone
   was public.
 
+## secrets
+
+`altissimo-hq/secrets/google`: manages a project's Secret Manager secrets, per-secret IAM,
+optional versions (standard, write-only, or auto-generated passwords) and optional
+unmanaged-secret drift detection.
+
+```hcl
+module "secrets" {
+  source  = "altissimo-hq/secrets/google"
+  version = "<latest>"
+  project = module.project.services["secretmanager.googleapis.com"].project
+
+  default_labels    = { env = var.env }
+  default_accessors = [module.project.service_accounts["app"].member]
+
+  secrets = {
+    "stripe-api-key" = {
+      labels    = { service = "stripe", type = "api-key" }
+      accessors = [module.project.service_accounts["billing"].member]
+    }
+    "django-secret-key" = {
+      generate_password = { length = 50, special = true, wo_version = 1 }
+    }
+    "sa-key" = {
+      is_base64  = true
+      wo_version = 1
+    }
+  }
+
+  secret_values_wo = {
+    "sa-key" = google_service_account_key.worker.private_key
+  }
+}
+```
+
+- **Higher version floor than the rest of the suite:** requires Terraform `>= 1.11`,
+  `hashicorp/google >= 7.0`, and `hashicorp/random >= 3.7.1` so write-only secret versions
+  (`secret_data_wo`) and ephemeral generated passwords work natively.
+- **Container-only by default.** Leaving out `generate_password`, `wo_version`, and
+  `secret_values` creates only the `google_secret_manager_secret` container so third-party
+  credentials stay out of Terraform state and are populated out-of-band with
+  `gcloud secrets versions add`.
+- **Keep payloads out of state with write-only versions.** Set `generate_password.wo_version`
+  for an ephemeral `random_password` (never stored in state) or set `wo_version` on the
+  secret alongside `secret_values_wo[secret_id]` (an `ephemeral = true` input). Increment
+  `wo_version` to rotate. Omitting `generate_password.wo_version` creates a standard
+  `random_password` exposed in the sensitive `generated_passwords` output when another
+  Terraform resource (such as `google_sql_user`) needs to read it.
+- **IAM is authoritative per `(secret, role)` by default (`authoritative_iam = true`).**
+  Each managed `(secret, role)` pair uses `google_secret_manager_secret_iam_binding`,
+  removing console-added members on that role. Set `authoritative_iam = false` for
+  additive `google_secret_manager_secret_iam_member` grants. `accessors` and
+  `default_accessors` merge into `roles/secretmanager.secretAccessor`; use `iam` for
+  additional roles (`viewer`, `admin`, `secretVersionAdder`, etc.).
+- **Zero-downtime rotation:** managed `google_secret_manager_secret_version` resources use
+  `lifecycle { create_before_destroy = true }`.
+- **Unmanaged secret drift is opt-in.** Set `list_unmanaged_secrets = true` (and
+  optionally `unmanaged_secrets_filter`) to populate `output.unmanaged_secrets` via the
+  native `data.google_secret_manager_secrets` data source (no `gcloud` required). Leave it
+  `false` on first apply when `secretmanager.googleapis.com` is being enabled in the same
+  plan.
+- **Migrating existing secrets without losing versions:** move containers to
+  `module.<name>.google_secret_manager_secret.this["<secret_id>"]` and bindings to
+  `module.<name>.google_secret_manager_secret_iam_binding.this["<secret_id>:<role>"]`.
+
 ## group
 
 `altissimo-hq/group/google`: Cloud Identity groups and their owners, managers and members.
