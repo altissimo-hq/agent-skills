@@ -52,7 +52,12 @@ module "project" {
   values, so service agent bindings can be written before the project exists.
 - When a plan wants to remove a service agent binding from an authoritative policy, the
   usual fix is to add that binding to `iam_policy`, not to drop the module's management
-  of IAM.
+  of IAM. Since 2.0.4, `google_project_iam_policy` waits for `google_project_service.services`
+  to finish enabling so API-created service agents already exist on the first apply. Some
+  agents (Artifact Registry and Firestore, for example) are created only on first use;
+  create those with `google_project_service_identity`, setting
+  `project = module.<name>.services["<api>"].project` so each waits for its API, and list
+  its `member` in `iam_policy`.
 - **Removing an API from `services` disables it**, along with the APIs that depend on it
   (`disable_on_destroy` and `disable_dependent_services` are on). Check what depends on an
   API before taking it out.
@@ -73,7 +78,8 @@ module "project" {
   account ID in lowercase, merged with your `labels`. Before 2.0.3, leaving
   `billing_account` out failed the plan.
 - Use the `iam_policy_etag` output, not `project_iam_policy`, to make another resource
-  wait until the policy has been applied (with `iam_policy` set).
+  wait until the policy has been applied (with `iam_policy` set). Since 2.0.5, both
+  `iam_policy_etag` and `project_iam_policy` are `null` when `iam_policy = null`.
 
 ## folders
 
@@ -163,9 +169,9 @@ module "billing_account" {
   shows the policy resource destroyed. Read the plan; to keep the live policy, run
   `terraform state rm 'module.<name>.google_billing_account_iam_policy.billing_account'`
   before applying.
-- `gcloud_command` (optional) lists the budgets that exist on the account (the
-  `budget_names` output), so you can spot ones that aren't in your config. Only this needs
-  `billing_project_id`, as the gcloud quota project.
+- `gcloud_command` (optional) lists every budget on the account (`budget_names`) and,
+  since 2.2.0, budgets that exist on the account but aren't in your config
+  (`unmanaged_budgets`). Only this needs `billing_project_id`, as the gcloud quota project.
 
 ## organization
 
@@ -317,8 +323,12 @@ GitHub, plus a linked repository resource for each repository you list.
   the connection's region.
 - `repositories` are repository names under `github_login`. A trigger refers to one with
   `repository_event_config { repository = module.<name>.repository_ids["<repo>"] }`.
-- Uses the `google-beta` provider for the connection resources; requires Terraform
-  `>= 1.3` and google and google-beta `>= 6.0` (since 1.1.0).
+- Outputs (1.2.0): `connection_id`, `connection_name`, `service_agent_email`,
+  `repository_ids` and `oauth_token_secret_version`. Optional `secret_labels` (1.2.0)
+  merges onto the default labels when `create_secret = true`.
+- Uses the GA `google` provider (since 1.2.0; 1.1.x used `google-beta`) and requires
+  Terraform `>= 1.3` and `google >= 6.0`. Configs created with 1.1.x (`google-beta`)
+  should be planned after upgrading to confirm provider references update cleanly.
 - 1.1.0 removed a data source that read the token secret: on 1.0.x with
   `create_secret = true`, it failed the first apply before the token existed, and later
   copied the token into Terraform state. Upgrade to 1.1.0.
@@ -361,6 +371,7 @@ it for new setups.
   service account `roles/developerconnect.readTokenAccessor` so builds can fetch the code.
 - Outputs: `connection_id`, `connection_name`, `installation_state` (with `stage` and
   `action_uri`), `service_agent_email`, `repository_ids` and `oauth_token_secret_version`.
+  Optional `secret_labels` (2.1.0) merges onto the default labels when `create_secret = true`.
 - `region` defaults to the provider's region; with neither set, the plan fails with a
   precondition saying so (2.0.1). `repositories` are names under `github_login`.
 - Uses the GA `google` provider and needs `google` and `google-beta` `>= 6.16.0`.
@@ -379,8 +390,9 @@ invoker's `roles/run.invoker`. You provide (see the README's "Before you apply")
 - the Slack webhook URL in a Secret Manager secret (added by hand, so it stays out of
   state), readable by the Compute Engine default service account, which the notifier
   runs as;
-- the Compute Engine API enabled (the module looks up that default service account),
-  plus Cloud Run, Pub/Sub, Cloud Build and Secret Manager;
+- the Compute Engine API enabled when `create_bucket = true` (since 2.1.1 the module only
+  looks up the Compute Engine default service account when it creates the bucket), plus
+  Cloud Run, Pub/Sub, Cloud Build and Secret Manager;
 - a service account Pub/Sub uses to invoke the service (`service_account`);
 - only where Pub/Sub was enabled on or before 2021-04-08: `roles/iam.serviceAccountTokenCreator`
   for the Pub/Sub service agent.
