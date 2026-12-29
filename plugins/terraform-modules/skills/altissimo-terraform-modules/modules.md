@@ -145,26 +145,34 @@ module "billing_account" {
 }
 ```
 
-- **`iam_policy` is optional, and authoritative when set.** Since 2.0.0 it defaults to
-  `null`, which leaves the account's IAM alone. When set, it replaces every role on the
-  account, so list every billing admin and user to keep, and read the plan.
+- **`iam_policy` vs `iam_members` (mutually exclusive).**
+  - `iam_policy` is **authoritative** (defaults to `null` since 2.0.0, leaving IAM alone):
+    when set, it replaces every role on the account, so list every billing admin and user to
+    keep, and read the plan.
+  - `iam_members` (since 3.0.0) is **additive**: creates one
+    `google_billing_account_iam_member` per role/member pair without touching other members
+    on the account. Use this when another party also manages IAM on the billing account.
 - **Provider settings come from the caller** (since 2.0.0; 1.x had its own provider
   block). With user credentials, pass a provider with `billing_project` and
   `user_project_override = true`. Make it an alias: on the default provider every API call
   in the config is billed to that project, which then needs every API the config uses.
   `count`, `for_each` and `depends_on` work on the module.
-- `budgets` is a map of budget display name to settings; each is built with the
-  `terraform-google-modules/project-factory` budget submodule (pinned to an exact
-  version). Unless set, alerts fire at 50%, 70% and 100% of current spend, counting all
-  credits (2.1.0 made those defaults real; before, the provider's matching defaults
-  applied). `amount` is in the account's currency; `projects` takes project IDs (empty:
-  the whole account); `services` takes service IDs **without** the `services/` prefix
-  (the submodule adds it). With no `alert_pubsub_topic` or notification channels, Google
-  emails the account's billing admins and users. The `budgets` output has each managed
-  budget's resource name.
-- **Google provider 9:** the pinned budget submodule allows `google < 9`, so configs using
-  this module stay on provider 8 until the pin is raised. 2.1.0 requires Terraform
-  `>= 1.3` and google `>= 6.0`.
+- `budgets` is a map of budget display name to settings; since 3.0.0 each is built directly
+  with `google_billing_budget` (removing the `project-factory` submodule and its
+  `google < 9` ceiling). `amount` is in the account's currency; `projects` takes project
+  IDs (resolved to project numbers automatically; empty: the whole account); `services`
+  takes service IDs **without** the `services/` prefix. Use `threshold_rules` (since 3.0.0)
+  to mix `CURRENT_SPEND` and `FORECASTED_SPEND` rules in one budget, or
+  `alert_spent_percents` + `alert_spend_basis` for a uniform list (defaults to 50%, 70% and
+  100% of `CURRENT_SPEND`, counting all credits). Alerts go to `alert_pubsub_topic` and
+  `monitoring_notification_channels`; set `disable_default_iam_recipients = true` (with at
+  least one Pub/Sub topic or notification channel) to suppress default billing-admin/user
+  emails. The `budgets` output has each managed budget's resource name.
+- **Upgrading from 2.x (3.0.0):** moving from the `project-factory` budget submodule to
+  native `google_billing_budget` changes each budget's resource address from
+  `module.budget["<name>"].google_billing_budget.budget[0]` to
+  `google_billing_budget.budget["<name>"]`. Run `terraform state mv` for each budget before
+  applying to upgrade in place without recreating them.
 - **Upgrading from 1.x with `iam_policy` left out:** 1.x defaulted it to `{}`, so the plan
   shows the policy resource destroyed. Read the plan; to keep the live policy, run
   `terraform state rm 'module.<name>.google_billing_account_iam_policy.billing_account'`
