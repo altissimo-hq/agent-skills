@@ -1,0 +1,85 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1280 640"
+  width="1280" height="640" role="img" aria-labelledby="sp-title sp-desc">
+  <title id="sp-title">agent-skills — altissimo-hq/agent-skills</title>
+  <desc id="sp-desc">GitHub social preview card for altissimo-hq/agent-skills: Public agent skills for Altissimo's Terraform modules and open-source packages</desc>
+  <defs>
+    <linearGradient id="bg-grad" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#0b1220"/>
+      <stop offset="55%" stop-color="#0f172a"/>
+      <stop offset="100%" stop-color="#172554"/>
+    </linearGradient>
+    <radialGradient id="glow" cx="78%" cy="48%" r="36%">
+      <stop offset="0%" stop-color="#a855f7" stop-opacity="0.32"/>
+      <stop offset="60%" stop-color="#9333ea" stop-opacity="0.08"/>
+      <stop offset="100%" stop-color="#0f172a" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="emblem-fill" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#581c87" stop-opacity="0.92"/>
+      <stop offset="100%" stop-color="#0f172a" stop-opacity="0.96"/>
+    </linearGradient>
+    <linearGradient id="emblem-stroke" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#d8b4fe"/>
+      <stop offset="100%" stop-color="#a855f7"/>
+    </linearGradient>
+    <pattern id="grid" width="48" height="48" patternUnits="userSpaceOnUse">
+      <path d="M 48 0 L 0 0 0 48" fill="none" stroke="#94a3b8" stroke-opacity="0.06" stroke-width="1"/>
+    </pattern>
+    <style>
+      .eyebrow { font-family: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace; font-weight: 600; fill: #c084fc; letter-spacing: 0.08em; }
+      .title { font-family: 'Inter', system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif; font-weight: 800; fill: #f8fafc; letter-spacing: -0.02em; }
+      .subtitle { font-family: 'Inter', system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif; font-weight: 400; fill: #cbd5e1; }
+      .tagline { font-family: 'Inter', system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif; font-weight: 500; fill: #94a3b8; }
+      .footer { font-family: 'Inter', system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif; font-weight: 500; fill: #64748b; }
+      .pill { fill: #1e293b; stroke: #334155; stroke-width: 1.5; }
+      .pill-accent { fill: #3b0764; stroke: #a855f7; stroke-width: 1.5; }
+      .pill-text { font-family: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace; font-size: 16px; font-weight: 600; fill: #e2e8f0; }
+      .pill-text-accent {
+        font-family: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace; font-size: 16px; font-weight: 600; fill: #e9d5ff;
+      }
+    </style>
+  </defs>
+
+  <!-- Background -->
+  <rect width="1280" height="640" fill="url(#bg-grad)"/>
+  <rect width="1280" height="640" fill="url(#grid)"/>
+  <rect width="1280" height="640" fill="url(#glow)"/>
+
+  <!-- Subtle frame accent -->
+  <rect x="28" y="28" width="1224" height="584" rx="20"
+    fill="none" stroke="#334155" stroke-opacity="0.45" stroke-width="1.5"/>
+
+  <!-- Left Content -->
+  <text x="92" y="164" class="eyebrow" style="font-size:18px">ALTISSIMO · AI AGENT SKILLS</text>
+  <text x="92" y="242" class="title" style="font-size:64px">agent-skills</text>
+  <text x="92" y="292" class="subtitle" style="font-size:27px">Public agent skills for Altissimo's Terraform modules and</text>
+  <text x="92" y="328" class="subtitle" style="font-size:27px">open-source packages</text>
+
+  <!-- Pill Row -->
+  <rect x="92" y="366" width="142" height="42" rx="21" class="pill-accent"/>
+  <text x="163.0" y="393" text-anchor="middle" class="pill-text-accent">Claude Code</text>
+  <rect x="246" y="366" width="84" height="42" rx="21" class="pill"/>
+  <text x="288.0" y="393" text-anchor="middle" class="pill-text">Codex</text>
+  <rect x="342" y="366" width="142" height="42" rx="21" class="pill"/>
+  <text x="413.0" y="393" text-anchor="middle" class="pill-text">Antigravity</text>
+  <rect x="496" y="366" width="123" height="42" rx="21" class="pill"/>
+  <text x="557.5" y="393" text-anchor="middle" class="pill-text">Terraform</text>
+
+  <!-- Footer -->
+  <text x="92" y="522" class="tagline" style="font-size:18px">Catalog, composition patterns, and gotchas for AI coding agents</text>
+  <text x="92" y="552" class="footer" style="font-size:16px">github.com/altissimo-hq/agent-skills  ·  Apache-2.0</text>
+
+  <!-- Right Emblem (skills) -->
+  <g transform="translate(880, 148)">
+    <circle cx="150" cy="160" r="148" fill="none" stroke="#a855f7" stroke-opacity="0.18" stroke-width="1.5" stroke-dasharray="6 8"/>
+    <circle cx="150" cy="160" r="118" fill="none" stroke="#d8b4fe" stroke-opacity="0.24" stroke-width="1.5"/>
+    <circle cx="28" cy="90" r="7.5" fill="#c084fc"/>
+    <circle cx="272" cy="90" r="7.5" fill="#38bdf8"/>
+    <circle cx="272" cy="230" r="7.5" fill="#34d399"/>
+    <circle cx="28" cy="230" r="7.5" fill="#fbbf24"/>
+    <polygon points="150,54 242,160 150,266 58,160" fill="url(#emblem-fill)" stroke="url(#emblem-stroke)" stroke-width="4" stroke-linejoin="round"/>
+    <path d="M 150 96 C 154 134 166 156 204 160 C 166 164 154 186 150 224 C 146 186 134 164 96 160 C 134 156 146 134 150 96 Z" fill="#9333ea" stroke="#f3e8ff" stroke-width="2.5" stroke-linejoin="round"/>
+    <circle cx="150" cy="160" r="10" fill="#ffffff"/>
+    <circle cx="194" cy="116" r="5" fill="#f3e8ff"/>
+    <circle cx="106" cy="204" r="5" fill="#f3e8ff"/>
+  </g>
+</svg>
