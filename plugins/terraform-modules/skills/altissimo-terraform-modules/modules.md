@@ -192,9 +192,20 @@ a Terraform admin project with a service account and state bucket.
 - The org policy turns on Data Access audit logs (`ADMIN_READ`, `DATA_READ`,
   `DATA_WRITE`) for all services. That's good for security, but it can add noticeable
   Cloud Logging cost on busy projects.
-- With `create_terraform_project = true` it creates a service account key and stores it
-  in Secret Manager. The key's private material is also in Terraform state, so protect
-  the state bucket. Prefer service account impersonation over keys where you can.
+- With `create_terraform_project = true`, **since 4.0.0 no service account key is created**
+  and `secretmanager.googleapis.com` is no longer enabled on the Terraform project.
+  Impersonate `terraform@<project_prefix>-terraform.iam.gserviceaccount.com` instead
+  (`roles/iam.serviceAccountTokenCreator` is granted to `admin_user` plus
+  `terraform_impersonators`, which defaults to `group:gcp-organization-admins@<domain>`
+  when `"gcp-organization-admins"` is in `groups`; set `terraform_impersonators = []` for
+  `admin_user` only). The `terraform` service account gets `roles/storage.objectAdmin` on
+  the project, and the state bucket (`terraform_state_bucket` output, location via
+  `terraform_state_bucket_location`, default `US`) enables `uniform_bucket_level_access`,
+  `public_access_prevention = "enforced"`, versioning, and a 10-version noncurrent
+  lifecycle rule. **Upgrading from 3.x with `create_terraform_project = true`:** applying
+  4.0.0 destroys `google_service_account_key.terraform` and the `terraform-sa-key` secret;
+  migrate consumers to impersonation before applying. (`create_terraform_project = false`
+  plans no changes.)
 - It calls `project` (`~> 2.0`) and `folders` (`~> 1.1`) internally (see those sections).
   `DOMAIN` in folder principals is replaced with `domain`. Each entry in `projects` takes
   an optional `iam_policy`, passed to `project`: `null` (the default) leaves the project's
