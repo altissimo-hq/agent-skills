@@ -37,7 +37,7 @@ API after a release; trust the API.
 | `altissimo-hq/folders/google` | Create folders under an org or folder, each with an authoritative IAM policy | [modules.md#folders](modules.md#folders) |
 | `altissimo-hq/billing-account/google` | Manage an existing billing account's budgets and, optionally, its IAM policy | [modules.md#billing-account](modules.md#billing-account) |
 | `altissimo-hq/organization/google` | Bootstrap a brand-new GCP organization: org IAM, groups, folders, projects, a Terraform project | [modules.md#organization](modules.md#organization) |
-| `altissimo-hq/dns-zone/google` | Create a public or private Cloud DNS zone and its A, AAAA, CNAME, MX, NS and TXT records | [modules.md#dns-zone](modules.md#dns-zone) |
+| `altissimo-hq/dns-zone/google` | Create a public or private Cloud DNS zone and manage all user-creatable Cloud DNS record types | [modules.md#dns-zone](modules.md#dns-zone) |
 | `altissimo-hq/secrets/google` | Manage a project's Secret Manager secrets, per-secret IAM, optional versions (standard, write-only, or generated passwords) and unmanaged-secret drift | [modules.md#secrets](modules.md#secrets) |
 | `altissimo-hq/group/google` | Manage Cloud Identity groups and memberships, including groups imported from outside Terraform (a fork of Google's group module) | [modules.md#group](modules.md#group) |
 | `altissimo-hq/cloudbuildv2-connection/google` | Connect GitHub repositories to Cloud Build (2nd gen); needed for manual, Pub/Sub or webhook triggers on a connected repository | [modules.md#cloudbuildv2-connection](modules.md#cloudbuildv2-connection) |
