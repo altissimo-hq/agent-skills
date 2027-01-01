@@ -67,13 +67,21 @@ module "project" {
   needs both. Google enables some APIs on its own (for example
   `containeranalysis.googleapis.com` and `oslogin.googleapis.com` with Compute); add them
   to `services` to keep these outputs empty.
-- `deletion_policy`: `PREVENT`, `ABANDON` or `DELETE`. If unset, the deprecated
-  `skip_delete` decides, and it defaults to `ABANDON` (Terraform forgets the project but
-  doesn't delete it).
-- `auto_create_network` defaults to `false`, which makes the provider delete the default
-  network right after creating the project (enabling the Compute API to do it). In orgs
-  that enforce `constraints/compute.skipDefaultNetworkCreation` there is no default
-  network, so set `auto_create_network = true` to skip that work.
+- `deletion_policy`: `PREVENT`, `ABANDON` or `DELETE`. Since 3.0.0 it defaults directly to
+  `ABANDON` (Terraform forgets the project but doesn't delete it), and the deprecated
+  `skip_delete` input and `project_number` output have been removed (use `deletion_policy`
+  and `number`).
+- `auto_create_network` defaults to `true` (since 3.0.0), deferring to the organization
+  policy. Altissimo recommends enforcing `constraints/compute.skipDefaultNetworkCreation`
+  on the org so GCP never creates a default network and Terraform does not enable the
+  Compute API (`compute.googleapis.com`) to delete a network that does not exist. In orgs
+  without that policy, set `auto_create_network = false` if you do not want a default VPC
+  network. (Before 3.0.0 it defaulted to `false`.)
+- **Upgrading from 2.x (3.0.0):** configs that left `auto_create_network` unset plan an
+  in-place `auto_create_network = false -> true` update on existing projects; the Google
+  provider ignores this field on update, so it is state-only and does not replace the
+  project. Replace `skip_delete = true`/`false` with `deletion_policy = "ABANDON"`/`"DELETE"`,
+  and replace `project_number` with `number`.
 - When `billing_account` is set, the module adds a `billing` label with the billing
   account ID in lowercase, merged with your `labels`. Before 2.0.3, leaving
   `billing_account` out failed the plan.
