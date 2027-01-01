@@ -247,7 +247,7 @@ module "example_com" {
   and an optional `ttl` (default `default_ttl`, 300).
 - **TXT values need their own quotes** inside the string (`"\"v=spf1 ...\""`), and a
   value longer than 255 characters must be split into several quoted strings.
-- Targets of CNAME, MX and NS records need the trailing dot.
+- Targets of `ALIAS`, `CNAME`, `MX`, `NS`, `PTR`, and `SRV` records need the trailing dot.
 - The zone's name defaults to `dns_name` with dots replaced by dashes
   (`example-com`). Set `zone_name` when importing a zone that was named differently, or
   the plan will replace the zone.
@@ -257,8 +257,12 @@ module "example_com" {
 - Records the module doesn't manage are left alone; `force_destroy = true` deletes them
   when the zone is destroyed.
 - `ns_records` is for delegating subdomains; don't add `"@"`, since Cloud DNS creates the
-  apex NS and SOA itself. Only A, AAAA, CNAME, MX, NS and TXT are supported (CAA, SRV
-  and PTR are requested in the module's issue #13).
+  apex `NS` and `SOA` records itself (which is why `SOA` has no input). Since 1.2.0, all
+  19 user-creatable Cloud DNS record types are supported via per-type maps (`a`, `aaaa`,
+  `alias`, `caa`, `cname`, `dnskey`, `ds`, `https`, `ipseckey`, `mx`, `naptr`, `ns`,
+  `ptr`, `spf`, `srv`, `sshfp`, `svcb`, `tlsa`, `txt` + `_records`). `alias_records` is
+  supported in public zones only (enforced by a precondition); prefer `txt_records` over
+  deprecated `spf_records`.
 - **Private zones** (since 1.1.0): set `zone_visibility = "private"` and list the VPC
   networks that can resolve it in `private_networks`
   (`projects/<project>/global/networks/<name>`); the plan fails without one. DNSSEC
