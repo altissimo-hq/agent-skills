@@ -469,19 +469,23 @@ it for new setups.
 ## cloudbuild-notifier
 
 `altissimo-hq/cloudbuild-notifier/google`: deploys Google's Cloud Build Slack notifier to
-Cloud Run, fed by the `cloud-builds` Pub/Sub topic through a push subscription.
+Cloud Run v2, fed by the `cloud-builds` Pub/Sub topic through a push subscription.
 
-The module creates the topic and a config bucket by default (`create_pubsub_topic`,
-`create_bucket`), the config and template objects, the Cloud Run service and the
-invoker's `roles/run.invoker`. You provide (see the README's "Before you apply"):
+Since 3.0.0, the module creates the topic and hardened config bucket by default
+(`create_pubsub_topic`, `create_bucket`, with `uniform_bucket_level_access = true` and
+`public_access_prevention = "enforced"`), dedicated runtime (`cloud-build-notifier`) and
+invoker (`cloud-build-notifier-invoker`) service accounts (overridable via optional
+`runtime_service_account` and `service_account`), `roles/storage.objectViewer` on the
+config bucket, `roles/secretmanager.secretAccessor` on the webhook secret, the config and
+template objects, the Cloud Run v2 service, and the invoker's `roles/run.invoker`. You
+provide (see the README's "Before you apply"):
 
 - the Slack webhook URL in a Secret Manager secret (added by hand, so it stays out of
-  state), readable by the Compute Engine default service account, which the notifier
-  runs as;
-- the Compute Engine API enabled when `create_bucket = true` (since 2.1.1 the module only
-  looks up the Compute Engine default service account when it creates the bucket), plus
-  Cloud Run, Pub/Sub, Cloud Build and Secret Manager;
-- a service account Pub/Sub uses to invoke the service (`service_account`);
+  state);
+- Cloud Run, Pub/Sub, Cloud Build, Secret Manager, and IAM APIs enabled (the Compute
+  Engine API is no longer needed since 3.0.0);
+- if `create_bucket = false`, `roles/storage.objectViewer` on the existing bucket for the
+  `runtime_service_account` output;
 - only where Pub/Sub was enabled on or before 2021-04-08: `roles/iam.serviceAccountTokenCreator`
   for the Pub/Sub service agent.
 
@@ -491,17 +495,23 @@ invoker's `roles/run.invoker`. You provide (see the README's "Before you apply")
   `COMMIT_SHA`). Its trigger link uses `trigger_region` (default `region`; `global` for
   global triggers); before 2.1.0 it was hard-coded to `us-central1`.
 - **Changing the config or template replaces the Cloud Run service** (and its invoker
-  grant): expect a short gap in notifications.
-- The image defaults to Google's `slack:latest`. Cloud Run resolves the tag only when it
-  deploys, so it neither updates on its own nor stays put: it changes on the next
-  unrelated deploy. Pin a digest for repeatable deploys.
-- One notifier per project by default; set `subscription_name` and `service_name` (2.1.0)
-  to run a second one.
+  grant; `deletion_protection` is `false` so Terraform can replace it): expect a short
+  gap in notifications.
+- **The image is pinned to a `sha256` digest by default** (since 3.0.0), tracked via
+  Renovate so image bumps are explicit releases and plans rather than silent changes on
+  the next unrelated deploy.
+- One notifier per project by default; to run a second one, set `subscription_name` and
+  `service_name` and pass `runtime_service_account` and `service_account` (since the
+  default service account IDs are fixed).
 - **Provider settings come from the caller** (since 2.0.0; 1.x had its own provider
-  block and always used Application Default Credentials). Resources set
-  `project = var.project_id`, and `count`, `for_each` and `depends_on` work on the module.
-- Planned for 3.0.0 (issue #14): its own runtime and invoker service accounts by default,
-  Cloud Run v2, and a pinned image digest.
+  block and always used Application Default Credentials), and the minimum `google`
+  provider version is `>= 6.0` (since 3.0.0). Resources set `project = var.project_id`,
+  and `count`, `for_each` and `depends_on` work on the module.
+- **Upgrading from 2.x (3.0.0):** `google_cloud_run_service` is replaced by
+  `google_cloud_run_v2_service` (brief gap in notifications), a dedicated runtime SA
+  takes over bucket/secret access (remove the old manual secret grant on the Compute
+  Engine default SA afterward), and configs already passing `service_account` keep using
+  their existing invoker SA.
 
 ## github-organization
 
