@@ -507,12 +507,14 @@ vulnerability alerts).
   ```
 - Repositories default to **private** with issues on; set `visibility = "public"`
   explicitly.
-- **`settings` replaces unset values with defaults.** With `settings = null` (the
-  default) the org's settings are left alone. Once set, `billing_email` is required, and
-  every field you leave out is set to the module's default, not kept: some are
-  permissive (members can create public repositories; secret scanning, push protection
-  and Dependabot off for new repositories). Set the ones that matter explicitly, and read
-  the plan the first time. (Issue #22 proposes keeping live values instead.)
+- **Omitted fields in `settings` keep their live values (since 3.0.0).** With
+  `settings = null` (the default) the org's settings are left alone. Once set, every
+  field you leave out—including `billing_email`, profile fields, and security flags—falls
+  back to the org's current live value on GitHub (read via `GET /orgs/{org}`). Set a
+  field explicitly whenever you want Terraform to enforce it; Terraform does not correct
+  drift on fields you leave out. (On 2.x, `billing_email` was required and every omitted
+  field was forced to a hardcoded module default; upgrading an applied 2.x config to
+  3.0.0 should plan with no changes.)
 - Each team's `maintainers` and `members` lists are authoritative: people added to the
   team by hand are removed. The keys of a repository's `teams` map must also be keys of
   `teams`.
