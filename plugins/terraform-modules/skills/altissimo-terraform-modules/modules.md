@@ -181,6 +181,73 @@ module "billing_account" {
   since 2.2.0, budgets that exist on the account but aren't in your config
   (`unmanaged_budgets`). Only this needs `billing_project_id`, as the gcloud quota project.
 
+## billing-export-views
+
+`altissimo-hq/billing-export-views/google`: sets up the **consumer side** of BigQuery
+Authorized Datasets and Authorized Views over a centralized or reseller-hosted GCP Cloud
+Billing export, inside an **existing** GCP project (it does not create the project; pair
+with `altissimo-hq/project/google` if you also need to create one).
+
+```hcl
+module "billing_export_views" {
+  source  = "altissimo-hq/billing-export-views/google"
+  version = "<latest>"
+
+  project_id = "team-billing-views"
+
+  export_sources = [
+    {
+      project_id         = "central-billing-exports"
+      dataset_id         = "team_billing_export"
+      billing_account_id = "012345-6789AB-CDEF01"
+    },
+  ]
+
+  dataset_owners  = ["group:finops-admins@example.com"]
+  dataset_readers = ["group:engineering@example.com"]
+
+  # Day-0 bootstrap: apply with create_views = false first, hand the
+  # authorized_dataset output to the payer/reseller admin, then flip to true.
+  create_views = true
+}
+```
+
+- **Two-phase Day-0 bootstrap (`create_views = false`):** BigQuery validates view SQL on
+  creation, so a brand-new consumer dataset must exist and be authorized on the source
+  export dataset (`target_types = ["VIEWS"]`) — and initial Cloud Billing export rows must
+  have materialized the source tables — before views can be created. Apply first with
+  `create_views = false`, hand the `authorized_dataset` output
+  (`{ project_id, dataset_id }`) to the central FinOps or reseller admin, and flip
+  `create_views = true` on the second apply.
+- **`location` must match the source export dataset.** Defaults to `"US"` and must match
+  every dataset in `export_sources` (for example, `"US"` or `"EU"`), otherwise BigQuery
+  rejects cross-location queries and authorized views.
+- **Multi-source `UNION ALL` for billing-account migrations:** pass multiple entries in
+  `export_sources` to union historical and current billing exports behind stable
+  `standard_usage` and `detailed_usage` view names. Table IDs default from
+  `billing_account_id` (`gcp_billing_export_v1_<SUFFIX>` and
+  `gcp_billing_export_resource_v1_<SUFFIX>` with hyphens replaced by underscores), and can
+  be overridden per source with `standard_table_id` / `detailed_table_id`.
+- **Optional project filtering (`filter_projects`):** appends
+  `WHERE project.id IN (...)` to every source `SELECT` (each entry is validated against
+  the GCP project ID regex) so product teams get isolated views inside their own project.
+- **Authoritative project IAM (`grant_job_user = false`):** by default,
+  `grant_job_user = true` creates additive `google_project_iam_member` bindings granting
+  `roles/bigquery.jobUser` on `project_id` to `dataset_readers` and the created reader
+  service account. If `project_id` uses an authoritative `google_project_iam_policy` (such
+  as `altissimo-hq/project/google` with `iam_policy` set), set `grant_job_user = false`
+  and wire the `job_user_members` output into that policy instead.
+- **Dataset access & reader service account:** `dataset_owners` and `dataset_readers` take
+  `user:`, `group:`, or `serviceAccount:` principals and split `group_by_email` vs
+  `user_by_email` automatically; `special_group = "projectOwners"` is always kept as
+  `OWNER` so project owners cannot be locked out. By default
+  (`create_reader_service_account = true`), a dedicated `billing-reader` service account is
+  created with `READER` access on the dataset; pass `reader_service_account_impersonators`
+  to grant `roles/iam.serviceAccountTokenCreator` for keyless Looker Studio or analytics
+  impersonation.
+- **Prerequisites:** `project_id` must already exist with `bigquery.googleapis.com` enabled
+  (and `iam.googleapis.com` when `create_reader_service_account = true`).
+
 ## organization
 
 `altissimo-hq/organization/google`: bootstraps a **new** Google Cloud organization in one

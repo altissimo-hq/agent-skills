@@ -1,6 +1,6 @@
 ---
 name: altissimo-terraform-modules
-description: "Use Altissimo's open-source Terraform modules (registry namespace altissimo-hq) correctly: which module fits a job, how to wire them together, the behaviors that can surprise you (authoritative IAM policies, APIs disabled on removal, quota projects with user credentials, importing existing groups, write-only secrets, choosing between Cloud Build connection modules), and how to report a bug or request a feature. Use when a Terraform config uses or might use an altissimo-hq module (project, folders, billing-account, organization, dns-zone, group, secrets, cloudbuildv2-connection, developer-connect, cloudbuild-notifier, github organization), when writing or reviewing a source = \"altissimo-hq/...\" block, when a plan from one of these modules shows unexpected changes, or when someone wants to file an issue against one."
+description: "Use Altissimo's open-source Terraform modules (registry namespace altissimo-hq) correctly: which module fits a job, how to wire them together, the behaviors that can surprise you (authoritative IAM policies, APIs disabled on removal, quota projects with user credentials, importing existing groups, write-only secrets, two-phase BigQuery billing export views, choosing between Cloud Build connection modules), and how to report a bug or request a feature. Use when a Terraform config uses or might use an altissimo-hq module (project, folders, billing-account, billing-export-views, organization, dns-zone, group, secrets, cloudbuildv2-connection, developer-connect, cloudbuild-notifier, github organization), when writing or reviewing a source = \"altissimo-hq/...\" block, when a plan from one of these modules shows unexpected changes, or when someone wants to file an issue against one."
 ---
 
 # Altissimo Terraform modules
@@ -36,6 +36,7 @@ API after a release; trust the API.
 | `altissimo-hq/project/google` | Create a GCP project with its APIs, service accounts and, optionally, an authoritative project IAM policy | [modules.md#project](modules.md#project) |
 | `altissimo-hq/folders/google` | Create folders under an org or folder, each with an authoritative IAM policy | [modules.md#folders](modules.md#folders) |
 | `altissimo-hq/billing-account/google` | Manage an existing billing account's budgets and, optionally, its IAM policy | [modules.md#billing-account](modules.md#billing-account) |
+| `altissimo-hq/billing-export-views/google` | Set up consumer-side BigQuery Authorized Datasets and Authorized Views over centralized or reseller-hosted Cloud Billing exports | [modules.md#billing-export-views](modules.md#billing-export-views) |
 | `altissimo-hq/organization/google` | Bootstrap a brand-new GCP organization: org IAM, groups, folders, projects, a Terraform project | [modules.md#organization](modules.md#organization) |
 | `altissimo-hq/dns-zone/google` | Create a public or private Cloud DNS zone and manage all user-creatable Cloud DNS record types | [modules.md#dns-zone](modules.md#dns-zone) |
 | `altissimo-hq/secrets/google` | Manage a project's Secret Manager secrets, per-secret IAM, optional versions (standard, write-only, or generated passwords) and unmanaged-secret drift | [modules.md#secrets](modules.md#secrets) |
@@ -49,7 +50,7 @@ How they fit together: `organization/google` bootstraps a new org and itself cal
 `project` and `folders`. In an org that already exists, use `folders` for the hierarchy,
 `project` once per project (one Terraform config per project works well),
 `secrets` for a project's Secret Manager secrets and per-secret IAM,
-`billing-account` for the billing account, `group` for the groups you grant roles to,
+`billing-account` for the billing account, `billing-export-views` for consumer-side BigQuery billing views over a central or reseller export, `group` for the groups you grant roles to,
 and `dns-zone` per domain. `developer-connect` or `cloudbuildv2-connection` and
 `cloudbuild-notifier` go in the project that runs your builds.
 
