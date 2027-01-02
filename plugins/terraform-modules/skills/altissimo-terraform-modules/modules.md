@@ -258,56 +258,72 @@ module "billing_export_views" {
 
 ## organization
 
-`altissimo-hq/organization/google`: bootstraps a **new** Google Cloud organization in one
-config: org-level IAM, Cloud Identity groups, top-level folders, projects, and optionally
-a Terraform admin project with a service account and state bucket.
+`altissimo-hq/organization/google` (v5+): composable, opt-in day-2 governance for an
+existing Google Cloud organization — org IAM and audit logging, folders (up to two levels)
+with per-folder IAM and tag bindings, Org Policy v2 constraints (live and dry-run) with
+per-project/folder overrides, Essential Contacts, Cloud Session Controls, Resource Manager
+tags and tag IAM, and organization log sinks. Requires Terraform `>= 1.7` and
+`hashicorp/google >= 6.45`.
 
-- **Use it for a new, empty org only.** It sets an **authoritative org IAM policy**. Applied
-  to an org that already exists, it removes every org-level binding it doesn't list.
-- The org policy turns on Data Access audit logs (`ADMIN_READ`, `DATA_READ`,
-  `DATA_WRITE`) for all services. That's good for security, but it can add noticeable
-  Cloud Logging cost on busy projects.
-- With `create_terraform_project = true`, **since 4.0.0 no service account key is created**
-  and `secretmanager.googleapis.com` is no longer enabled on the Terraform project.
-  Impersonate `terraform@<project_prefix>-terraform.iam.gserviceaccount.com` instead
-  (`roles/iam.serviceAccountTokenCreator` is granted to `admin_user` plus
-  `terraform_impersonators`, which defaults to `group:gcp-organization-admins@<domain>`
-  when `"gcp-organization-admins"` is in `groups`; set `terraform_impersonators = []` for
-  `admin_user` only). The `terraform` service account gets `roles/storage.objectAdmin` on
-  the project, and the state bucket (`terraform_state_bucket` output, location via
-  `terraform_state_bucket_location`, default `US`) enables `uniform_bucket_level_access`,
-  `public_access_prevention = "enforced"`, versioning, and a 10-version noncurrent
-  lifecycle rule. **Upgrading from 3.x with `create_terraform_project = true`:** applying
-  4.0.0 destroys `google_service_account_key.terraform` and the `terraform-sa-key` secret;
-  migrate consumers to impersonation before applying. (`create_terraform_project = false`
-  plans no changes.)
-- It calls `project` (`~> 2.0`) and `folders` (`~> 1.1`) internally (see those sections).
-  `DOMAIN` in folder principals is replaced with `domain`. Each entry in `projects` takes
-  an optional `iam_policy`, passed to `project`: `null` (the default) leaves the project's
-  IAM policy alone; a map, even `{}`, is authoritative.
-- **Upgrading from 2.x** (3.0.0): 2.x gave each of `projects` an empty authoritative
-  policy, so each now plans to **destroy** `google_project_iam_policy`. Never apply that
-  plan: it empties the project's IAM policy. Before the first 3.0 apply, set
-  `iam_policy = {}` on each project, or run
-  `terraform state rm 'module.<name>.module.project["<key>"].google_project_iam_policy.project[0]'`
-  for each. The Terraform project keeps its explicit policy and plans no IAM change.
-- **Provider settings come from the caller** (since 2.0.0; 1.x had its own provider
-  blocks). With user credentials, the Cloud Identity API needs a quota project: set
-  `billing_project` and `user_project_override = true`, or impersonate a service account.
-  In a brand-new org no such project exists yet, so apply once with `groups = {}` or
-  create the quota project first.
-- **The defaults create a lot:** a set of `gcp-*` groups and shared VPC host, logging and
-  monitoring projects in a `Common` folder. Set `groups`, `folders` and `projects`
-  explicitly; with `folders = {}`, also set `projects = {}`.
-- `create_terraform_project` defaults to `false`; both settings plan cleanly since 2.0.0.
-- `admin_user` (default `admin`) must be a real user, `<admin_user>@<domain>`, before the
-  first apply: it gets `admin_roles` and owns every group.
-- Group keys are the email before `@<domain>`; `roles` may be left out (before 3.1.0
-  that failed the plan).
-- Outputs (3.1.0): `folders`, `groups` (id and email) and `projects` (project_id, number,
-  name), besides `org`, `terraform_project` and `iam_policy_bindings`.
-- Once an org is past bootstrap, managing IAM, folders and projects with `folders` and
-  `project` directly (one config each) is usually easier to change safely.
+- **Everything is opt-in by default.** Passing only `domain` (or `org_id` when the caller
+  lacks org search permission or the org has multiple domains) creates zero resources.
+- **Authoritative vs. additive IAM (and never set an applied `iam_policy` back to
+  `null`):**
+  - `iam_policy` (`null` by default) is authoritative (`google_organization_iam_policy`):
+    any map replaces **every** binding and **every** audit config on the org. A lockout
+    guard requires at least one member in `roles/resourcemanager.organizationAdmin` unless
+    `allow_empty_org_admin = true`. Memberless roles are filtered out automatically.
+  - Changing an already-applied `iam_policy` (on the org, a folder, a subfolder, or a tag)
+    back to `null` destroys the `*_iam_policy` resource and writes an **empty** policy on
+    GCP. Run `terraform state rm` on that policy resource first to stop managing it safely.
+  - `iam_members` (`{}` by default) is additive (`google_organization_iam_member`) and
+    mutually exclusive with `iam_policy`; member strings must be known at plan time.
+- **Audit logging gotcha:** When `iam_policy` is `null`, `audit_configs = []` leaves
+  existing org audit configs untouched and non-empty entries create standalone
+  `google_organization_iam_audit_config` resources. **When `iam_policy` is set**,
+  `audit_configs` is embedded inside the authoritative IAM policy, so `audit_configs = []`
+  **removes any existing org audit configs**. Inspect live audit configs first
+  (`gcloud organizations get-iam-policy <ORG_ID> --format=json | jq .auditConfigs`).
+- **Folders:** `folders` manages up to two levels (`children`) directly under the org,
+  with `folder_deletion_protection` defaulting to `true`, per-folder authoritative
+  `iam_policy` or additive `iam_members`, and `tag_bindings` (`tagValues/<id>` or
+  `tag:<key>/<value>`). For deeper hierarchies, compose `altissimo-hq/folders/google`
+  under a folder created here. Outputs include `folders`, `subfolders`, `folder_ids`
+  (`folders/<id>`), and `folder_numbers` (numeric IDs).
+- **Org policies (`org_policies`):** Keyed by constraint name without the `constraints/`
+  prefix. Supports shorthand rules (`enforce`, `allow_all`, `deny_all`, `allowed_values`,
+  `denied_values`, `parameters`), multi/conditional `rules`, `reset`, and `dry_run`
+  (`dry_run_spec`, with or without a live `spec`). Per-project and per-folder exceptions
+  go under `overrides` (`projects/<id>`, `folders/<id>`, or `folder:<key>`). Overrides do
+  not depend on org-level policy creation, so project exceptions can land in parallel or
+  first. Existing live policies (for example Google Secure-by-Default constraints) should
+  be imported with `import` blocks rather than recreated.
+- **Placeholders:** Literal substring replacement applies for `DOMAIN` (IAM members,
+  `essential_contacts` keys, `session_control_bindings` keys, `org_policies` values),
+  `ORG_ID` (IAM members, `org_policies` values), and `CUSTOMER_ID` (`org_policies`
+  values, e.g. `is:CUSTOMER_ID`).
+- **Provider quota project & required APIs:** With user credentials (ADC), set
+  `billing_project` and `user_project_override = true` on the `google` provider (or
+  impersonate a service account) with the APIs for enabled features (`cloudresourcemanager`,
+  `orgpolicy`, `essentialcontacts`, `cloudidentity` + `accesscontextmanager`, `logging`).
+  Wait ~60–120s after enabling `orgpolicy.googleapis.com` for the first time before
+  planning if GCP returns transient `SERVICE_DISABLED` errors.
+- **Data-only presets submodule (`altissimo-hq/organization/google//modules/presets`):**
+  Zero providers, zero resources, zero state. Outputs ready-to-compose maps:
+  `org_policies_baseline`, `org_policies_baseline_dry_run`, `org_policies_strict`,
+  `org_policies_strict_dry_run` (with `allowed_contact_domains`,
+  `allowed_policy_member_domains` defaulting to `[]` so public Cloud Run/GCS and external
+  collaborators aren't blocked unexpectedly, `exclude_org_policies`, and
+  `org_policy_overrides`), `iam_policy_gcp_groups` (with role-level union merge via
+  `extra_iam_policy`, `exclude_gcp_groups`, `include_domain_project_creator`),
+  `audit_configs_all_services`, `audit_configs_admin_read`, `tags_environment`, and
+  `session_control_exempt`.
+- **Upgrading from v4.x:** v5.0.0 is a greenfield breaking redesign. Cloud Identity group
+  creation (`groups`), shared project creation (`projects`), and the Terraform bootstrap
+  project (`create_terraform_project`) were removed — manage groups with
+  `altissimo-hq/group/google` and projects with `altissimo-hq/project/google`. Existing
+  v4.x configs should stay pinned to `~> 4.0` unless migrating with `moved` / `removed` /
+  `import` blocks.
 
 ## dns-zone
 
