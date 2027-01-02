@@ -37,7 +37,7 @@ API after a release; trust the API.
 | `altissimo-hq/folders/google` | Create folders under an org or folder, each with an authoritative IAM policy | [modules.md#folders](modules.md#folders) |
 | `altissimo-hq/billing-account/google` | Manage an existing billing account's budgets and, optionally, its IAM policy | [modules.md#billing-account](modules.md#billing-account) |
 | `altissimo-hq/billing-export-views/google` | Set up consumer-side BigQuery Authorized Datasets and Authorized Views over centralized or reseller-hosted Cloud Billing exports | [modules.md#billing-export-views](modules.md#billing-export-views) |
-| `altissimo-hq/organization/google` | Bootstrap a brand-new GCP organization: org IAM, groups, folders, projects, a Terraform project | [modules.md#organization](modules.md#organization) |
+| `altissimo-hq/organization/google` | Manage an existing GCP organization: IAM, audit logs, folders (up to 2 levels), Org Policy v2 (live/dry-run + overrides), Essential Contacts, Cloud Session Controls, Resource Manager tags, and org log sinks — plus data-only `modules/presets` | [modules.md#organization](modules.md#organization) |
 | `altissimo-hq/dns-zone/google` | Create a public or private Cloud DNS zone and manage all user-creatable Cloud DNS record types | [modules.md#dns-zone](modules.md#dns-zone) |
 | `altissimo-hq/secrets/google` | Manage a project's Secret Manager secrets, per-secret IAM, optional versions (standard, write-only, or generated passwords) and unmanaged-secret drift | [modules.md#secrets](modules.md#secrets) |
 | `altissimo-hq/group/google` | Manage Cloud Identity groups and memberships, including groups imported from outside Terraform (a fork of Google's group module) | [modules.md#group](modules.md#group) |
@@ -46,13 +46,17 @@ API after a release; trust the API.
 | `altissimo-hq/cloudbuild-notifier/google` | Send Cloud Build results to Slack with Google's Cloud Build notifier on Cloud Run | [modules.md#cloudbuild-notifier](modules.md#cloudbuild-notifier) |
 | `altissimo-hq/organization/github` | Manage a whole GitHub organization: settings, members, teams, repositories, Pages | [modules.md#github-organization](modules.md#github-organization) |
 
-How they fit together: `organization/google` bootstraps a new org and itself calls
-`project` and `folders`. In an org that already exists, use `folders` for the hierarchy,
-`project` once per project (one Terraform config per project works well),
-`secrets` for a project's Secret Manager secrets and per-secret IAM,
-`billing-account` for the billing account, `billing-export-views` for consumer-side BigQuery billing views over a central or reseller export, `group` for the groups you grant roles to,
-and `dns-zone` per domain. `developer-connect` or `cloudbuildv2-connection` and
-`cloudbuild-notifier` go in the project that runs your builds.
+How they fit together: `organization/google` (v5+) manages organization-level governance
+(IAM, audit configs, up to 2 levels of folders, org policies, Essential Contacts, Cloud
+Session Controls, tags, and org log sinks), optionally paired with its data-only
+`modules/presets` submodule for standard baselines. Use `folders` when you need deeper
+folder hierarchies, `project` once per project (one Terraform config per project works
+well), `secrets` for a project's Secret Manager secrets and per-secret IAM,
+`billing-account` for the billing account, `billing-export-views` for consumer-side
+BigQuery billing views over a central or reseller export, `group` for the Cloud Identity
+groups you grant roles to, and `dns-zone` per domain. `developer-connect` or
+`cloudbuildv2-connection` and `cloudbuild-notifier` go in the project that runs your
+builds.
 
 ## Rules that apply to every module
 
